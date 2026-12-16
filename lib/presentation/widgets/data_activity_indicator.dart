@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -36,8 +36,7 @@ class _DataActivityIndicatorState extends State<DataActivityIndicator>
   }
 
   void _sync() {
-    final animate =
-        widget.active && !MediaQuery.of(context).disableAnimations;
+    final animate = widget.active && !MediaQuery.of(context).disableAnimations;
     if (animate && !_controller.isAnimating) {
       _controller.repeat(reverse: true);
     } else if (!animate) {

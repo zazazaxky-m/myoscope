@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -22,7 +22,12 @@ class AnalysisStatusCard extends StatelessWidget {
   final AnalysisStatus? failedDuring;
   final AnalysisResult? result;
 
-  static const _steps = ['Sending data', 'Waiting for analysis', 'Analyzing', 'Result received'];
+  static const _steps = [
+    'Sending data',
+    'Waiting for analysis',
+    'Analyzing',
+    'Result received'
+  ];
 
   static int? _stepIndex(AnalysisStatus? s) => switch (s) {
         AnalysisStatus.sendingData || AnalysisStatus.uploading => 0,
@@ -95,11 +100,20 @@ class _TimelineStep extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final (icon, color, stateLabel) = switch (state) {
       _StepState.done => (Icons.check_circle, AppColors.success, 'done'),
-      _StepState.current => (Icons.radio_button_checked, AppColors.pending, 'in progress'),
+      _StepState.current => (
+          Icons.radio_button_checked,
+          AppColors.pending,
+          'in progress'
+        ),
       _StepState.failed => (Icons.cancel, AppColors.error, 'failed'),
-      _StepState.upcoming => (Icons.radio_button_unchecked, AppColors.border, 'not started'),
+      _StepState.upcoming => (
+          Icons.radio_button_unchecked,
+          AppColors.border,
+          'not started'
+        ),
     };
-    final emphasized = state == _StepState.current || state == _StepState.failed;
+    final emphasized =
+        state == _StepState.current || state == _StepState.failed;
 
     return Semantics(
       label: '$label, $stateLabel',
@@ -111,7 +125,8 @@ class _TimelineStep extends StatelessWidget {
             children: [
               Icon(icon, size: 20, color: color),
               if (!isLast)
-                Container(width: 2, height: AppSpacing.lg, color: AppColors.border),
+                Container(
+                    width: 2, height: AppSpacing.lg, color: AppColors.border),
             ],
           ),
           const SizedBox(width: AppSpacing.md),
@@ -154,7 +169,8 @@ class _ResultArea extends StatelessWidget {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.hourglass_empty, size: 20, color: AppColors.textSecondary),
+          const Icon(Icons.hourglass_empty,
+              size: 20, color: AppColors.textSecondary),
           const SizedBox(width: AppSpacing.md),
           Expanded(child: Text(message, style: text.bodyMedium)),
         ],

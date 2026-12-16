@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -25,7 +25,11 @@ class PrimaryActionBar extends StatelessWidget {
       PrimaryAction.connect => ('Connect device', Icons.bluetooth, onConnect),
       PrimaryAction.searching => ('Searching', null, null),
       PrimaryAction.connecting => ('Connecting', null, null),
-      PrimaryAction.startStreaming => ('Start streaming', Icons.play_arrow, onStart),
+      PrimaryAction.startStreaming => (
+          'Start streaming',
+          Icons.play_arrow,
+          onStart
+        ),
       PrimaryAction.startingStream => ('Starting', null, null),
       PrimaryAction.stopStreaming => ('Stop streaming', Icons.stop, onStop),
       PrimaryAction.analysisInProgress => ('Analysis in progress', null, null),

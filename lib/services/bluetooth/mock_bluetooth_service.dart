@@ -75,6 +75,8 @@ class MockBluetoothService implements BluetoothService {
     }
     _stopTimer();
     _sequence = 0;
+    // Closed in stopStreaming() / simulateUnexpectedDisconnect().
+    // ignore: close_sinks
     final controller = StreamController<Uint8List>(onCancel: _stopTimer);
     _packets = controller;
     _timer = Timer.periodic(packetInterval, (_) {

@@ -20,7 +20,11 @@ class FakeBluetoothService implements BluetoothService {
   int startStreamingCalls = 0;
   int stopStreamingCalls = 0;
 
+  // Closed in dispose().
+  // ignore: close_sinks
   final StreamController<void> disconnects = StreamController<void>.broadcast();
+  // Closed in stopStreaming().
+  // ignore: close_sinks
   StreamController<Uint8List>? packets;
   bool _permissionRequested = false;
 

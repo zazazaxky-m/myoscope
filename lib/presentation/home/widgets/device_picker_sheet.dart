@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -21,7 +21,10 @@ class DevicePickerSheet extends StatelessWidget {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.xl,
+              AppSpacing.xl,
+              0,
+              AppSpacing.xl,
+              AppSpacing.xl,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -29,7 +32,8 @@ class DevicePickerSheet extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text('Select device', style: text.titleMedium)),
+                    Expanded(
+                        child: Text('Select device', style: text.titleMedium)),
                     if (scanning)
                       const SizedBox(
                         width: 20,
@@ -56,7 +60,8 @@ class DevicePickerSheet extends StatelessWidget {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       minVerticalPadding: AppSpacing.md,
-                      leading: const Icon(Icons.bluetooth, color: AppColors.primary),
+                      leading:
+                          const Icon(Icons.bluetooth, color: AppColors.primary),
                       title: Text(device.name, style: text.bodyLarge),
                       subtitle: Text(
                         device.isMock ? 'Simulated device' : device.id,

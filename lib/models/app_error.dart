@@ -54,5 +54,6 @@ class AppError implements Exception {
   final String? detail;
 
   @override
-  String toString() => 'AppError(${kind.name}${detail == null ? '' : ': $detail'})';
+  String toString() =>
+      'AppError(${kind.name}${detail == null ? '' : ': $detail'})';
 }

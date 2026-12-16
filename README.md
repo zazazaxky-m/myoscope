@@ -24,7 +24,8 @@ diagnose, or add medical interpretation to what the backend returns.
 | Bluetooth device integration | **Mocked**: interface only, waiting for hardware spec |
 | Packet decoding | **Mocked**: invented test format, waiting for hardware spec |
 | Backend integration | **Mocked**: interface only, waiting for API spec |
-| Android / iOS platform folders and permissions | Not generated yet (see below) |
+| Android / iOS platform folders | Generated (`flutter create`), default config |
+| Bluetooth permissions in manifests | Not added yet (depends on BLE vs Classic) |
 
 Nothing here has been tested with the real device or backend. See
 [docs/INTEGRATION_SPECS.md](docs/INTEGRATION_SPECS.md) for what is missing.
@@ -32,20 +33,17 @@ Nothing here has been tested with the real device or backend. See
 ## Technology
 
 - Flutter (Dart 3), one codebase for Android and iOS.
-- State: `ChangeNotifier` view model with `ListenableBuilder`; no third-party
-  packages yet. Bluetooth and network libraries are added once the hardware
+- Built and tested with Flutter 3.50 stable (Dart 3.14).
+- UI: `material_ui` (the Material library Flutter now ships separately).
+- State: `ChangeNotifier` view model with `ListenableBuilder`; no other
+  third-party packages yet. Bluetooth and network libraries are added once the hardware
   and backend transports are known.
 
 ## Setup
 
-1. Install the Flutter SDK (stable) and run `flutter doctor`.
-2. Generate the platform folders (this keeps the existing `lib/` and `test/`):
-
-   ```
-   flutter create . --platforms=android,ios --org com.myoscope --project-name myoscope
-   ```
-
-3. Get dependencies: `flutter pub get`
+1. Install the Flutter SDK (stable) and run `flutter doctor`. Android needs
+   Android Studio or the Android SDK; iOS needs macOS with Xcode.
+2. Get dependencies: `flutter pub get`
 
 ## Run
 
@@ -131,7 +129,6 @@ respect the system reduce-motion setting.
 ## Known limitations
 
 - No real Bluetooth or backend integration yet (mock only).
-- Platform folders are not committed yet; generate them with `flutter create`.
 - Bluetooth permissions are not declared yet (depends on BLE vs Classic).
 - No waveform: the audio format is unknown, so samples can't be read correctly.
 - The app does not reconnect automatically after a device disconnect.

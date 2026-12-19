@@ -1,70 +1,118 @@
 # Myoscope mobile
 
 Android and iOS app for the Myoscope heart sound monitoring system. It
-connects to the heart sound device over Bluetooth, relays the audio stream to
-the external AI backend in real time, and shows the backend's analysis status
-and response.
+connects to the stethoscope over Bluetooth, plays the heart sound live through
+the phone speaker, records the session to a WAV file, runs the on-device model
+on the recording, and sends the recording to the analysis server.
 
 ```
-Heart sound device --Bluetooth--> Mobile app --HTTPS/WSS--> AI backend
-                                       ^                         |
-                                       +---- status / result ----+
+Stethoscope --Bluetooth HFP/SCO--> Phone
+                                     |-- live playback (phone speaker, mute)
+                                     |-- WAV recording (original audio)
+                                     |      |-- replay
+                                     |      |-- local model (model.tflite)
+                                     |      '-- upload --> analysis server
+                                     '-- level / status
 ```
 
-The app moves data and shows status only. It does not analyse audio,
-diagnose, or add medical interpretation to what the backend returns.
+The local prediction and the server result are shown separately. Neither is
+presented as a diagnosis.
 
 ## Status
 
 | Area | State |
 |------|-------|
-| Main screen UI, design system | Implemented |
-| App state machine (connection / stream / analysis) | Implemented, unit tested |
-| Streaming pipeline (ordering, gap detection, bounded queue, failure handling) | Implemented, unit tested |
-| Bluetooth device integration | **Mocked**: interface only, waiting for hardware spec |
-| Packet decoding | **Mocked**: invented test format, waiting for hardware spec |
-| Backend integration | **Mocked**: interface only, waiting for API spec |
-| Android / iOS platform folders | Generated (`flutter create`), default config |
-| Bluetooth permissions in manifests | Not added yet (depends on BLE vs Classic) |
+| Main screen: device, live monitoring, recording, local AI, backend cards | Implemented, widget tested |
+| App state and independent failure handling | Implemented, unit tested |
+| WAV recording (incremental, original PCM, validated) | Implemented, unit tested |
+| Legacy MFCC preprocessing (Dart port of TarsosDSP 2.4) | Implemented, matches a NumPy reference |
+| Local inference with LiteRT (`model.tflite`) | Implemented, real model tested on Windows host |
+| Replay (play, pause, replay, seek, duration) | Implemented (`just_audio`), not tested on a phone |
+| Android Bluetooth audio bridge (Kotlin, HFP/SCO) | Written, **not compiled or tested**: no Android SDK or device here |
+| iOS Bluetooth audio bridge (Swift, AVAudioSession HFP) | Written, **not compiled or tested**: no Mac or device here |
+| Backend upload | **Mocked**: the API contract is not specified |
 
-Nothing here has been tested with the real device or backend. See
-[docs/INTEGRATION_SPECS.md](docs/INTEGRATION_SPECS.md) for what is missing.
+Nothing has been tested with the real stethoscope, a real phone or a real
+server. See [docs/INTEGRATION_SPECS.md](docs/INTEGRATION_SPECS.md) for the
+open questions and the legacy findings.
+
+## How it works
+
+Based on the legacy MyoScope Android app (reference only, not modified):
+
+1. **Bluetooth.** The stethoscope is a Bluetooth headset (HFP). Android lists
+   paired devices; only one whose headset link is up can be chosen. The app
+   opens the SCO audio channel (8 s timeout, 1.5 s settle delay, as in the
+   legacy app). There is no BLE, UUID or packet protocol.
+2. **Live playback.** Native code captures 16 kHz mono 16-bit audio and plays
+   a copy through the phone speaker (wired headset if plugged in). On Android
+   the legacy playback filter (25–100 Hz band-pass, gain, soft clip) is applied
+   to the speaker copy only. Mute silences the speaker; recording continues.
+3. **Recording.** The original, unfiltered audio goes to Dart and is written
+   incrementally to a WAV file. Unlike the legacy app, the filtered playback
+   signal is never recorded. Only the latest recording is kept on the phone.
+4. **Replay** of the finished recording.
+5. **Local AI.** After the recording is saved: legacy MFCC features (532
+   values, from the first ~2.94 s) are computed off the UI thread, then
+   `model.tflite` runs via LiteRT. Recordings shorter than 2.94 s fail with a
+   clear message instead of being zero-padded. The raw model output is only
+   shown in debug builds, labelled "Debug only. Not a diagnosis", because its
+   meaning and threshold are unconfirmed.
+6. **Upload** of the WAV (plus the local output, if any) to the backend. This
+   runs even if the local prediction failed.
+7. **Results.** Local and backend results each have their own card, status
+   and error.
+
+Failures stay separate: a local AI failure keeps the recording and still
+uploads; an upload failure keeps the recording and local result; a playback
+failure keeps monitoring and recording running; a capture error or disconnect
+keeps what was recorded so far.
 
 ## Technology
 
-- Flutter (Dart 3), one codebase for Android and iOS.
-- Built and tested with Flutter 3.50 stable (Dart 3.14).
-- UI: `material_ui` (the Material library Flutter now ships separately).
-- State: `ChangeNotifier` view model with `ListenableBuilder`; no other
-  third-party packages yet. Bluetooth and network libraries are added once the hardware
-  and backend transports are known.
+- Flutter 3.50 stable (Dart 3.14), `material_ui`.
+- `flutter_litert` (LiteRT, the successor of `tflite_flutter`),
+  `just_audio`, `path_provider`, `permission_handler`.
+- Native audio: Kotlin (`android/.../StethoscopeAudioBridge.kt`) and Swift
+  (`ios/Runner/StethoscopeAudioBridge.swift`) behind one MethodChannel /
+  EventChannel contract (documented in
+  `lib/services/bluetooth/platform_bluetooth_audio_service.dart`).
 
 ## Setup
 
 1. Install the Flutter SDK (stable) and run `flutter doctor`. Android needs
-   Android Studio or the Android SDK; iOS needs macOS with Xcode.
-2. Get dependencies: `flutter pub get`
+   the Android SDK; iOS needs macOS with Xcode.
+2. `flutter pub get`
+3. iOS only, after the first `pod install` creates `ios/Podfile`: enable the
+   microphone permission for `permission_handler` in the Podfile's
+   `post_install` block:
+   ```ruby
+   target.build_configurations.each do |config|
+     config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)', 'PERMISSION_MICROPHONE=1']
+   end
+   ```
 
 ## Run
 
-- Android: start an emulator or connect a phone, then `flutter run`
-- iOS (macOS with Xcode): `open -a Simulator`, then `flutter run`
+```
+flutter run
+```
 
-## Mock mode
-
-Mock mode is on by default, because no production integration exists yet:
+On Android and iOS this uses the real Bluetooth audio bridge and the real
+model; the backend is always mocked for now. To run fully simulated:
 
 ```
 flutter run --dart-define=MYOSCOPE_MOCK=true
 ```
 
-It uses `MockBluetoothService` (a simulated device sending silence, not heart
-sounds) and `MockBackendApiService` (a simulated response that says no
-analysis was performed). The app shows a "Mock mode" banner, and mock results
-carry a "Simulated. Not a medical analysis" label.
+Mock mode is the default on web and desktop. It simulates the device (quiet
+noise, not a heart sound, nothing played aloud), skips the model, and uses a
+mock server that uploads nothing. Every simulated part is labelled on screen.
 
-`--dart-define=MYOSCOPE_MOCK=false` currently stops at startup with an
-explanation, until the production services are written.
+Other settings:
+
+- `--dart-define=MYOSCOPE_SHOW_RAW_OUTPUT=true|false` shows or hides the raw
+  model output (default: shown in debug builds only).
 
 ## Tests
 
@@ -73,63 +121,44 @@ flutter analyze
 flutter test
 ```
 
+The tests include a check of the MFCC port against
+`test/fixtures/legacy_mfcc_expected.json`, made by
+`tool/legacy_mfcc_reference.py` (a NumPy re-implementation of TarsosDSP 2.4),
+and an end-to-end run of the real `assets/models/model.tflite`.
+
 ## Architecture
 
 ```
 lib/
-  main.dart, app.dart            entry point, app root
-  core/
-    app_services.dart            composition root: mock vs production services
-    config/app_config.dart       --dart-define settings
-    theme/                       colours, spacing, type, theme
-  models/                        states, device, chunk, result, error, stats
+  core/app_services.dart         composition root: mock vs production
+  core/config/app_config.dart    --dart-define settings
+  models/                        PCM format, recording, states, errors, results
   services/
-    bluetooth/                   BluetoothService interface + mock
-    audio/                       AudioStreamService (relay pipeline),
-                                 AudioPacketDecoder interface + mock codec
+    bluetooth/                   BluetoothAudioService: platform bridge + mock
+    audio/monitoring_session.dart  fans audio out to recorder and level meter
+    recording/                   WAV helpers, WavFileRecorder, in-memory mock
+    playback/                    replay player (just_audio) + simulated
+    inference/                   legacy MFCC, LiteRT service, analysis pipeline
     backend/                     BackendApiService interface + mock
-  presentation/
-    home/                        HomeScreen, HomeViewModel, cards, picker
-    widgets/                     shared UI pieces
+  presentation/home/             HomeScreen, HomeViewModel, cards
+android/.../StethoscopeAudioBridge.kt   HFP/SCO capture + playback
+ios/Runner/StethoscopeAudioBridge.swift AVAudioSession HFP capture + playback
 ```
 
-Data flow:
-
-```
-BluetoothService.startStreaming()  raw packets
-  -> AudioPacketDecoder             ordered AudioChunks
-  -> AudioStreamService             sequence check, bounded queue, one-at-a-time send
-  -> BackendApiService.sendChunk()
-BackendApiService.events            status / result / error
-  -> HomeViewModel                  single owner of all screen state
-  -> HomeScreen
-```
-
-- `BluetoothService` knows nothing about the backend; `BackendApiService`
-  knows nothing about Bluetooth. Only `AudioStreamService` connects them.
-- `HomeViewModel` owns every state transition, so connection, streaming and
-  analysis states cannot contradict each other. A state is shown as
-  successful only after the operation has succeeded.
-- Widgets contain no Bluetooth or network logic.
-
-To add a real integration, implement `BluetoothService`,
-`AudioPacketDecoder` and `BackendApiService`, then construct them in
-`AppServices.create` when mocks are off.
-
-## Design
-
-Simple single-screen medical UI: light neutral background, white cards, navy
-text, medical blue accent (60/30/10), green/amber/red only for real states.
-8-point spacing, four type sizes and two weights, touch targets of 44 pt or
-more, primary action pinned at the bottom in the thumb zone, a step timeline
-for analysis progress, and a data activity dot instead of a waveform (no
-waveform is drawn until the audio format is known). Animations are subtle and
-respect the system reduce-motion setting.
+- Live playback runs natively next to capture, on its own thread with a
+  bounded queue, so it never waits for Dart, the recorder, the model or the
+  network.
+- The recorder's write buffer is bounded (2 MB); the native side stops with
+  an error rather than buffer without limit.
+- `HomeViewModel` owns all screen state, with a separate status and error per
+  section.
 
 ## Known limitations
 
-- No real Bluetooth or backend integration yet (mock only).
-- Bluetooth permissions are not declared yet (depends on BLE vs Classic).
-- No waveform: the audio format is unknown, so samples can't be read correctly.
-- The app does not reconnect automatically after a device disconnect.
-- The app stores no audio or results; closing it discards the session.
+- Native bridges are untested; expect fixes on first device run.
+- Backend upload is a mock until the API contract is agreed.
+- The model was trained on the legacy app's filtered recordings, while this
+  app feeds it the original audio. Its output may differ; see the specs.
+- iOS cannot list paired Bluetooth devices or force SCO like Android; it
+  offers the Bluetooth HFP inputs the system currently exposes.
+- No automatic reconnect after a disconnect.

@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // ContextCompat (permission checks, receiver registration).
+    implementation("androidx.core:core-ktx:1.13.1")
+}

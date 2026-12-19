@@ -1,4 +1,4 @@
-/// Connection state of the heart sound device, as shown to the user.
+/// Connection state of the stethoscope, as shown to the user.
 enum BluetoothConnectionState {
   disconnected,
   bluetoothDisabled,
@@ -14,4 +14,8 @@ enum BluetoothAvailability {
   ready,
   disabled,
   permissionRequired,
+  unsupported,
 }
+
+/// State of live playback through the phone's speaker.
+enum PlaybackStatus { inactive, playing, muted, failed }

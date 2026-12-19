@@ -5,16 +5,17 @@ class BluetoothDeviceModel {
   const BluetoothDeviceModel({
     required this.id,
     required this.name,
-    this.rssi,
+    this.isAudioConnected = false,
     this.isMock = false,
   });
 
-  /// Platform identifier (MAC address on Android, UUID on iOS).
+  /// Platform identifier: MAC address on Android, audio port UID on iOS.
   final String id;
   final String name;
 
-  /// Signal strength in dBm, when the platform reports it.
-  final int? rssi;
+  /// True when the phone's Bluetooth headset (HFP) link to the device is up.
+  /// Only such a device can be used as the audio input.
+  final bool isAudioConnected;
 
   /// True for the simulated device used in mock mode.
   final bool isMock;

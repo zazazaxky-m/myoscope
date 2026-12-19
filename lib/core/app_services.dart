@@ -1,48 +1,112 @@
-import '../services/audio/audio_stream_service.dart';
-import '../services/audio/mock_packet_codec.dart';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../services/audio/monitoring_session.dart';
 import '../services/backend/backend_api_service.dart';
 import '../services/backend/mock_backend_api_service.dart';
-import '../services/bluetooth/bluetooth_service.dart';
-import '../services/bluetooth/mock_bluetooth_service.dart';
+import '../services/bluetooth/bluetooth_audio_service.dart';
+import '../services/bluetooth/mock_bluetooth_audio_service.dart';
+import '../services/bluetooth/platform_bluetooth_audio_service.dart';
+import '../services/inference/litert_inference_service.dart';
+import '../services/inference/local_analysis_service.dart';
+import '../services/inference/local_inference_service.dart';
+import '../services/playback/recording_player.dart';
+import '../services/recording/audio_recorder.dart';
+import 'config/app_config.dart';
 
 /// Composition root: the one place that decides mock vs production services.
 class AppServices {
   AppServices({
     required this.bluetooth,
+    required this.session,
+    required this.localAnalysis,
     required this.backend,
-    required this.pipeline,
-    required this.isMock,
+    required this.player,
+    required this.audioIsMock,
+    required this.inferenceIsMock,
+    required this.backendIsMock,
   });
 
   factory AppServices.create({required bool useMocks}) {
-    if (!useMocks) {
-      throw UnsupportedError(
-        'Production Bluetooth and backend integrations are not implemented '
-        'yet. Run in mock mode, or see docs/INTEGRATION_SPECS.md.',
+    // No production backend exists yet: the API contract is missing.
+    final BackendApiService backend = MockBackendApiService();
+
+    if (useMocks) {
+      final bluetooth = MockBluetoothAudioService();
+      final recorder = InMemoryWavRecorder();
+      return AppServices(
+        bluetooth: bluetooth,
+        session: MonitoringSession(audio: bluetooth, recorder: recorder),
+        localAnalysis: LocalAnalysisService(
+          inference: MockLocalInferenceService(),
+          stdMode: AppConfig.featureStdMode,
+          readWavBytes: (_) async => recorder.lastWav!,
+        ),
+        backend: backend,
+        player: SimulatedRecordingPlayer(),
+        audioIsMock: true,
+        inferenceIsMock: true,
+        backendIsMock: true,
       );
     }
-    final bluetooth = MockBluetoothService();
-    final backend = MockBackendApiService();
+
+    final bluetooth = PlatformBluetoothAudioService();
     return AppServices(
       bluetooth: bluetooth,
-      backend: backend,
-      pipeline: AudioStreamService(
-        bluetooth: bluetooth,
-        backend: backend,
-        decoder: MockPacketCodec(),
+      session: MonitoringSession(
+        audio: bluetooth,
+        recorder: WavFileRecorder(newFile: _newRecordingFile),
       ),
-      isMock: true,
+      localAnalysis: LocalAnalysisService(
+        inference: LiteRtInferenceService(
+          loadModelBytes: () async =>
+              (await rootBundle.load(AppConfig.modelAsset))
+                  .buffer
+                  .asUint8List(),
+        ),
+        stdMode: AppConfig.featureStdMode,
+      ),
+      backend: backend,
+      player: JustAudioRecordingPlayer(),
+      audioIsMock: false,
+      inferenceIsMock: false,
+      backendIsMock: true,
     );
   }
 
-  final BluetoothService bluetooth;
+  final BluetoothAudioService bluetooth;
+  final MonitoringSession session;
+  final LocalAnalysisService localAnalysis;
   final BackendApiService backend;
-  final AudioStreamService pipeline;
-  final bool isMock;
+  final RecordingPlayer player;
+  final bool audioIsMock;
+  final bool inferenceIsMock;
+  final bool backendIsMock;
+
+  /// Only the latest recording is kept (needed for upload and replay); older
+  /// ones are deleted, so no recording history builds up on the phone.
+  static Future<File> _newRecordingFile() async {
+    final base = await getApplicationDocumentsDirectory();
+    final dir = Directory('${base.path}/recordings');
+    if (await dir.exists()) {
+      await for (final old in dir.list()) {
+        if (old is File && old.path.endsWith('.wav')) await old.delete();
+      }
+    } else {
+      await dir.create(recursive: true);
+    }
+    final stamp =
+        DateTime.now().toIso8601String().replaceAll(RegExp('[:.]'), '-');
+    return File('${dir.path}/recording_$stamp.wav');
+  }
 
   Future<void> dispose() async {
-    await pipeline.dispose();
+    await session.dispose();
     await bluetooth.dispose();
     await backend.dispose();
+    await localAnalysis.inference.dispose();
+    await player.dispose();
   }
 }

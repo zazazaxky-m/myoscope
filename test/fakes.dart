@@ -1,137 +1,208 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:myoscope/models/analysis_result.dart';
-import 'package:myoscope/models/audio_chunk.dart';
 import 'package:myoscope/models/bluetooth_connection_state.dart';
 import 'package:myoscope/models/bluetooth_device_model.dart';
+import 'package:myoscope/models/pcm_format.dart';
 import 'package:myoscope/services/backend/backend_api_service.dart';
-import 'package:myoscope/services/bluetooth/bluetooth_service.dart';
+import 'package:myoscope/services/bluetooth/bluetooth_audio_service.dart';
+import 'package:myoscope/services/inference/local_inference_service.dart';
+import 'package:myoscope/services/playback/recording_player.dart';
 
-const testDevice = BluetoothDeviceModel(id: 'dev-1', name: 'Test device');
+const testDevice = BluetoothDeviceModel(
+  id: 'AA:BB',
+  name: 'Test stethoscope',
+  isAudioConnected: true,
+);
 
-class FakeBluetoothService implements BluetoothService {
+const pairedOnlyDevice = BluetoothDeviceModel(
+  id: 'CC:DD',
+  name: 'Paired only',
+);
+
+/// Hand-driven Bluetooth audio service.
+class FakeBluetoothAudioService implements BluetoothAudioService {
   BluetoothAvailability availability = BluetoothAvailability.ready;
-  BluetoothAvailability availabilityAfterPermission =
-      BluetoothAvailability.ready;
-  bool grantPermission = true;
-  List<BluetoothDeviceModel> devicesToFind = [testDevice];
-  Object? connectError;
-  int startStreamingCalls = 0;
-  int stopStreamingCalls = 0;
+  bool grantPermissions = true;
+  List<BluetoothDeviceModel> devices = const [testDevice, pairedOnlyDevice];
+  BluetoothAudioException? connectError;
+  BluetoothAudioException? startError;
+  Object? muteError;
+  final List<bool> muteCalls = [];
+  int stopCalls = 0;
 
-  // Closed in dispose().
-  // ignore: close_sinks
-  final StreamController<void> disconnects = StreamController<void>.broadcast();
-  // Closed in stopStreaming().
-  // ignore: close_sinks
-  StreamController<Uint8List>? packets;
-  bool _permissionRequested = false;
+  final StreamController<void> _disconnects =
+      StreamController<void>.broadcast();
+  final StreamController<PlaybackStatus> _playback =
+      StreamController<PlaybackStatus>.broadcast();
+  StreamController<Uint8List>? _audio;
+
+  bool get isStreaming => _audio != null;
+
+  void emitPcm(Uint8List chunk) => _audio!.add(chunk);
+
+  /// [seconds] of 16 kHz mono 16-bit audio in 100 ms chunks.
+  void emitSeconds(double seconds, {int amplitude = 1000}) {
+    final chunks = (seconds * 10).round();
+    for (var c = 0; c < chunks; c++) {
+      final s = Int16List(1600);
+      for (var i = 0; i < s.length; i++) {
+        s[i] = (i.isEven ? amplitude : -amplitude) + c;
+      }
+      emitPcm(s.buffer.asUint8List());
+    }
+  }
+
+  void failAudio([String message = 'read error']) =>
+      _audio!.addError(BluetoothAudioException(
+          BluetoothAudioErrorKind.audioInputFailed, message));
+
+  void dropLink() => _disconnects.add(null);
+
+  void emitPlayback(PlaybackStatus status) => _playback.add(status);
 
   @override
-  Future<BluetoothAvailability> checkAvailability() async =>
-      _permissionRequested ? availabilityAfterPermission : availability;
+  Future<BluetoothAvailability> checkAvailability() async => availability;
 
   @override
-  Future<bool> requestPermission() async {
-    _permissionRequested = true;
-    return grantPermission;
+  Future<bool> requestPermissions() async {
+    if (grantPermissions) availability = BluetoothAvailability.ready;
+    return grantPermissions;
   }
 
   @override
-  Stream<BluetoothDeviceModel> scan({Duration timeout = kDefaultScanTimeout}) =>
-      Stream.fromIterable(devicesToFind);
+  Future<List<BluetoothDeviceModel>> listDevices() async => devices;
 
   @override
   Future<void> connect(BluetoothDeviceModel device) async {
-    final error = connectError;
-    if (error != null) throw error;
+    if (connectError != null) throw connectError!;
   }
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() => stopAudio();
 
   @override
-  Stream<void> get unexpectedDisconnects => disconnects.stream;
+  Stream<void> get unexpectedDisconnects => _disconnects.stream;
 
   @override
-  Stream<Uint8List> startStreaming() {
-    startStreamingCalls++;
-    packets = StreamController<Uint8List>();
-    return packets!.stream;
+  Future<Stream<Uint8List>> startAudio(PcmFormat format) async {
+    if (startError != null) throw startError!;
+    // Closed in stopAudio().
+    // ignore: close_sinks
+    final c = StreamController<Uint8List>();
+    _audio = c;
+    return c.stream;
   }
 
   @override
-  Future<void> stopStreaming() async {
-    stopStreamingCalls++;
-    final controller = packets;
-    packets = null;
-    await controller?.close();
+  Future<void> stopAudio() async {
+    stopCalls++;
+    final c = _audio;
+    _audio = null;
+    await c?.close();
   }
 
-  void emitPacket(Uint8List packet) => packets!.add(packet);
+  @override
+  Future<void> setPlaybackMuted(bool muted) async {
+    muteCalls.add(muted);
+    if (muteError != null) throw muteError!;
+  }
+
+  @override
+  Stream<PlaybackStatus> get playbackStatus => _playback.stream;
 
   @override
   Future<void> dispose() async {
-    await disconnects.close();
+    await _disconnects.close();
+    await _playback.close();
   }
+}
+
+class FakeInferenceService implements LocalInferenceService {
+  FakeInferenceService({this.output = 0.42});
+
+  double output;
+  LocalInferenceException? loadError;
+  LocalInferenceException? predictError;
+  Object? predictErrorObject;
+  Float32List? lastFeatures;
+  bool _loaded = false;
+
+  @override
+  Future<void> load() async {
+    if (loadError != null) throw loadError!;
+    _loaded = true;
+  }
+
+  @override
+  bool get isLoaded => _loaded;
+
+  @override
+  int get inputLength => 532;
+
+  @override
+  Future<LocalPrediction> predict(Float32List features) async {
+    lastFeatures = features;
+    if (predictError != null) throw predictError!;
+    if (predictErrorObject != null) throw predictErrorObject!;
+    return LocalPrediction(
+        rawOutput: output, computedAt: DateTime(2026), isMock: false);
+  }
+
+  @override
+  Future<void> dispose() async {}
 }
 
 class FakeBackendApiService implements BackendApiService {
-  final StreamController<BackendEvent> eventsController =
+  BackendException? submitError;
+  final List<RecordingSubmission> submissions = [];
+  final StreamController<BackendEvent> _events =
       StreamController<BackendEvent>.broadcast();
-  final List<int> sentSequences = [];
-  Object? openError;
-  Object? sendError;
 
-  /// When set, sendChunk waits on it, to simulate a slow backend.
-  Completer<void>? sendGate;
-  bool sessionOpen = false;
-  bool finished = false;
-  bool cancelled = false;
+  void emit(BackendEvent event) => _events.add(event);
 
   @override
-  Stream<BackendEvent> get events => eventsController.stream;
+  Stream<BackendEvent> get events => _events.stream;
 
   @override
-  Future<void> openSession() async {
-    final error = openError;
-    if (error != null) throw error;
-    sessionOpen = true;
+  Future<void> submitRecording(RecordingSubmission submission) async {
+    submissions.add(submission);
+    if (submitError != null) throw submitError!;
   }
 
   @override
-  Future<void> sendChunk(AudioChunk chunk) async {
-    final gate = sendGate;
-    if (gate != null) await gate.future;
-    final error = sendError;
-    if (error != null) throw error;
-    sentSequences.add(chunk.sequence);
-  }
+  Future<void> cancel() async {}
 
   @override
-  Future<void> finishSession() async {
-    finished = true;
-    sessionOpen = false;
-  }
-
-  @override
-  Future<void> cancelSession() async {
-    cancelled = true;
-    sessionOpen = false;
-  }
-
-  void emitResult(Map<String, String> fields) {
-    eventsController.add(AnalysisResultReceived(
-      AnalysisResult(fields: fields, receivedAt: DateTime(2026), isMock: false),
-    ));
-  }
-
-  @override
-  Future<void> dispose() async {
-    await eventsController.close();
-  }
+  Future<void> dispose() => _events.close();
 }
 
-/// Lets pending microtasks and zero-delay timers run.
-Future<void> settle() => Future<void>.delayed(Duration.zero);
+class FakeRecordingPlayer implements RecordingPlayer {
+  final List<String> calls = [];
+  final StreamController<PlayerSnapshot> _snapshots =
+      StreamController<PlayerSnapshot>.broadcast();
+
+  @override
+  Stream<PlayerSnapshot> get snapshots => _snapshots.stream;
+
+  @override
+  Future<void> load(String path, Duration duration) async => calls.add('load');
+
+  @override
+  Future<void> play() async => calls.add('play');
+
+  @override
+  Future<void> pause() async => calls.add('pause');
+
+  @override
+  Future<void> seek(Duration position) async => calls.add('seek');
+
+  @override
+  Future<void> replay() async => calls.add('replay');
+
+  @override
+  Future<void> unload() async => calls.add('unload');
+
+  @override
+  Future<void> dispose() => _snapshots.close();
+}

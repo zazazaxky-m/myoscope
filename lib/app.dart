@@ -19,10 +19,20 @@ class MyoscopeApp extends StatefulWidget {
 class _MyoscopeAppState extends State<MyoscopeApp> {
   late final HomeViewModel _viewModel = HomeViewModel(
     bluetooth: widget.services.bluetooth,
+    session: widget.services.session,
+    localAnalysis: widget.services.localAnalysis,
     backend: widget.services.backend,
-    pipeline: widget.services.pipeline,
-    isMockMode: widget.services.isMock,
+    player: widget.services.player,
+    audioIsMock: widget.services.audioIsMock,
+    inferenceIsMock: widget.services.inferenceIsMock,
+    backendIsMock: widget.services.backendIsMock,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_viewModel.loadModel());
+  }
 
   @override
   void dispose() {

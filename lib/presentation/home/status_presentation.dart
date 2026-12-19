@@ -1,9 +1,8 @@
 import 'package:flutter/painting.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../models/analysis_status.dart';
-import '../../models/audio_stream_state.dart';
 import '../../models/bluetooth_connection_state.dart';
+import '../../models/session_status.dart';
 
 /// Semantic colour of a status. Strong colours only for real states.
 enum StatusTone {
@@ -43,43 +42,95 @@ extension BluetoothConnectionStatePresentation on BluetoothConnectionState {
       };
 }
 
-extension AudioStreamStatePresentation on AudioStreamState {
+extension MonitorStatePresentation on MonitorState {
   String get label => switch (this) {
-        AudioStreamState.idle => 'Idle',
-        AudioStreamState.ready => 'Ready',
-        AudioStreamState.streaming => 'Streaming',
-        AudioStreamState.interrupted => 'Interrupted',
-        AudioStreamState.stopped => 'Stopped',
+        MonitorState.idle => 'Idle',
+        MonitorState.ready => 'Ready',
+        MonitorState.starting => 'Starting',
+        MonitorState.monitoring => 'Live',
+        MonitorState.stopping => 'Stopping',
+        MonitorState.stopped => 'Stopped',
+        MonitorState.interrupted => 'Interrupted',
       };
 
   StatusTone get tone => switch (this) {
-        AudioStreamState.idle || AudioStreamState.stopped => StatusTone.neutral,
-        AudioStreamState.ready => StatusTone.info,
-        AudioStreamState.streaming => StatusTone.success,
-        AudioStreamState.interrupted => StatusTone.error,
+        MonitorState.idle || MonitorState.stopped => StatusTone.neutral,
+        MonitorState.ready => StatusTone.info,
+        MonitorState.starting || MonitorState.stopping => StatusTone.pending,
+        MonitorState.monitoring => StatusTone.success,
+        MonitorState.interrupted => StatusTone.error,
       };
 }
 
-extension AnalysisStatusPresentation on AnalysisStatus {
+extension PlaybackStatusPresentation on PlaybackStatus {
   String get label => switch (this) {
-        AnalysisStatus.notConnected => 'Not connected',
-        AnalysisStatus.sendingData => 'Sending data',
-        AnalysisStatus.uploading => 'Uploading',
-        AnalysisStatus.waitingForAnalysis => 'Waiting',
-        AnalysisStatus.analyzing => 'Analyzing',
-        AnalysisStatus.analysisCompleted => 'Completed',
-        AnalysisStatus.analysisFailed => 'Failed',
+        PlaybackStatus.inactive => 'Off',
+        PlaybackStatus.playing => 'Playing on phone',
+        PlaybackStatus.muted => 'Muted',
+        PlaybackStatus.failed => 'Failed',
+      };
+}
+
+extension RecordingStatusPresentation on RecordingStatus {
+  String get label => switch (this) {
+        RecordingStatus.none => 'No recording',
+        RecordingStatus.recording => 'Recording',
+        RecordingStatus.saving => 'Saving',
+        RecordingStatus.saved => 'Saved',
+        RecordingStatus.failed => 'Failed',
       };
 
   StatusTone get tone => switch (this) {
-        AnalysisStatus.notConnected => StatusTone.neutral,
-        AnalysisStatus.sendingData ||
-        AnalysisStatus.uploading ||
-        AnalysisStatus.waitingForAnalysis ||
-        AnalysisStatus.analyzing =>
+        RecordingStatus.none => StatusTone.neutral,
+        RecordingStatus.recording => StatusTone.error,
+        RecordingStatus.saving => StatusTone.pending,
+        RecordingStatus.saved => StatusTone.success,
+        RecordingStatus.failed => StatusTone.error,
+      };
+}
+
+extension LocalAnalysisStatusPresentation on LocalAnalysisStatus {
+  String get label => switch (this) {
+        LocalAnalysisStatus.idle => 'Not started',
+        LocalAnalysisStatus.waiting => 'After recording',
+        LocalAnalysisStatus.running => 'Running',
+        LocalAnalysisStatus.completed => 'Completed',
+        LocalAnalysisStatus.failed => 'Failed',
+        LocalAnalysisStatus.skipped => 'Skipped',
+      };
+
+  StatusTone get tone => switch (this) {
+        LocalAnalysisStatus.idle ||
+        LocalAnalysisStatus.waiting ||
+        LocalAnalysisStatus.skipped =>
+          StatusTone.neutral,
+        LocalAnalysisStatus.running => StatusTone.pending,
+        LocalAnalysisStatus.completed => StatusTone.success,
+        LocalAnalysisStatus.failed => StatusTone.error,
+      };
+}
+
+extension BackendAnalysisStatusPresentation on BackendAnalysisStatus {
+  String get label => switch (this) {
+        BackendAnalysisStatus.idle => 'Not started',
+        BackendAnalysisStatus.waiting => 'After recording',
+        BackendAnalysisStatus.uploading => 'Uploading',
+        BackendAnalysisStatus.processing => 'Analyzing',
+        BackendAnalysisStatus.completed => 'Completed',
+        BackendAnalysisStatus.failed => 'Failed',
+        BackendAnalysisStatus.skipped => 'Skipped',
+      };
+
+  StatusTone get tone => switch (this) {
+        BackendAnalysisStatus.idle ||
+        BackendAnalysisStatus.waiting ||
+        BackendAnalysisStatus.skipped =>
+          StatusTone.neutral,
+        BackendAnalysisStatus.uploading ||
+        BackendAnalysisStatus.processing =>
           StatusTone.pending,
-        AnalysisStatus.analysisCompleted => StatusTone.success,
-        AnalysisStatus.analysisFailed => StatusTone.error,
+        BackendAnalysisStatus.completed => StatusTone.success,
+        BackendAnalysisStatus.failed => StatusTone.error,
       };
 }
 
@@ -87,4 +138,15 @@ String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+/// m:ss
+String formatDuration(Duration d) {
+  final seconds = d.inSeconds;
+  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+String formatClock(DateTime t) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
 }

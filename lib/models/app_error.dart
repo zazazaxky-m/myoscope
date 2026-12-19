@@ -5,13 +5,21 @@ enum AppErrorKind {
     'Bluetooth is off',
     'Turn on Bluetooth in your phone settings, then try again.',
   ),
+  bluetoothUnsupported(
+    'Bluetooth unavailable',
+    'This phone has no usable Bluetooth.',
+  ),
   permissionDenied(
-    'Bluetooth permission needed',
-    'Allow Bluetooth access for this app in Settings so it can find the device.',
+    'Permission needed',
+    'Allow Bluetooth and microphone access for this app in Settings.',
   ),
   deviceNotFound(
     'Device not found',
-    'Make sure the device is switched on and close to your phone, then search again.',
+    'Pair the stethoscope in your phone\'s Bluetooth settings, switch it on, then try again.',
+  ),
+  deviceNotConnected(
+    'Device not active',
+    'The stethoscope is paired but not connected. Switch it on and connect it in Bluetooth settings.',
   ),
   connectionFailed(
     'Connection failed',
@@ -21,21 +29,49 @@ enum AppErrorKind {
     'Device disconnected',
     'The device is no longer connected. Connect again to continue.',
   ),
+  audioInputUnavailable(
+    'Audio input unavailable',
+    "The stethoscope's audio channel didn't open. Check the device and try again.",
+  ),
   streamInterrupted(
-    'Streaming interrupted',
-    'Audio streaming stopped unexpectedly. No result was produced for this session.',
+    'Monitoring interrupted',
+    'Audio stopped unexpectedly. The audio recorded so far was kept.',
   ),
-  backendUnavailable(
-    'Analysis service unavailable',
-    "Couldn't reach the analysis service. Check your internet connection and try again.",
+  playbackFailed(
+    'Live playback failed',
+    'Audio could not be played on the phone. Recording continues.',
   ),
-  transmissionFailed(
-    'Data transmission failed',
-    "Audio data couldn't be sent. The session was stopped.",
+  recordingFailed(
+    'Recording failed',
+    'The recording could not be saved. Live monitoring is not affected.',
   ),
-  analysisFailed(
-    'Analysis failed',
-    'The analysis service reported an error for this session.',
+  modelUnavailable(
+    'Model unavailable',
+    'The on-device model could not be loaded.',
+  ),
+  preprocessingFailed(
+    'Preprocessing failed',
+    'The recording could not be prepared for the on-device model.',
+  ),
+  localInferenceFailed(
+    'Local prediction failed',
+    'The on-device model could not run on this recording.',
+  ),
+  networkUnavailable(
+    'No connection',
+    "Couldn't reach the analysis server. Check your internet connection.",
+  ),
+  uploadFailed(
+    'Upload failed',
+    "The recording couldn't be uploaded. It is still saved on this phone.",
+  ),
+  backendAnalysisFailed(
+    'Server analysis failed',
+    'The analysis server reported an error for this recording.',
+  ),
+  invalidBackendResponse(
+    'Unexpected server response',
+    'The analysis server sent a response the app could not read.',
   );
 
   const AppErrorKind(this.title, this.message);

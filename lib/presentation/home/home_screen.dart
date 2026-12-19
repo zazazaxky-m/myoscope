@@ -1,30 +1,41 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/bluetooth_connection_state.dart';
+import '../../models/session_status.dart';
 import '../widgets/notice_banner.dart';
 import 'home_view_model.dart';
 import 'status_presentation.dart';
-import 'widgets/analysis_status_card.dart';
+import 'widgets/backend_analysis_card.dart';
 import 'widgets/device_connection_card.dart';
 import 'widgets/device_picker_sheet.dart';
+import 'widgets/live_monitoring_card.dart';
+import 'widgets/local_prediction_card.dart';
 import 'widgets/primary_action_bar.dart';
-import 'widgets/streaming_status_card.dart';
+import 'widgets/recording_card.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.viewModel});
+  const HomeScreen({
+    super.key,
+    required this.viewModel,
+    this.showRawModelOutput = AppConfig.showRawModelOutput,
+  });
 
   final HomeViewModel viewModel;
+  final bool showRawModelOutput;
 
   Future<void> _connect(BuildContext context) async {
-    final scanStarted = await viewModel.connectDevice();
-    if (!context.mounted || !scanStarted) return;
+    final showPicker = await viewModel.connectDevice();
+    if (!context.mounted || !showPicker) return;
     await showModalBottomSheet<void>(
       context: context,
-      builder: (_) => DevicePickerSheet(viewModel: viewModel),
+      isScrollControlled: true,
+      builder: (_) => DevicePickerSheet(
+        devices: viewModel.devices,
+        onSelect: viewModel.selectDevice,
+      ),
     );
-    // Closing the sheet without choosing a device ends the scan.
-    await viewModel.cancelScan();
   }
 
   @override
@@ -33,7 +44,18 @@ class HomeScreen extends StatelessWidget {
       listenable: viewModel,
       builder: (context, _) {
         final vm = viewModel;
-        final error = vm.error;
+        final mockParts = [
+          if (vm.audioIsMock) 'device',
+          if (vm.inferenceIsMock) 'on-device model',
+          if (vm.backendIsMock) 'analysis server',
+        ];
+        final sessionBusy = switch (vm.monitorState) {
+          MonitorState.starting ||
+          MonitorState.monitoring ||
+          MonitorState.stopping =>
+            true,
+          _ => false,
+        };
         return Scaffold(
           appBar: AppBar(
             title: const Text('Myoscope'),
@@ -50,44 +72,67 @@ class HomeScreen extends StatelessWidget {
               AppSpacing.xl,
             ),
             children: [
-              if (vm.isMockMode) ...[
-                const NoticeBanner(
+              if (mockParts.isNotEmpty) ...[
+                NoticeBanner(
                   icon: Icons.science_outlined,
                   title: 'Mock mode',
-                  message: 'Simulated device and analysis service. Nothing '
-                      'shown here is a real measurement or analysis.',
+                  message: 'Simulated ${mockParts.join(', ')}. Nothing marked '
+                      'simulated is a real measurement or analysis.',
                   tone: StatusTone.pending,
                 ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-              if (error != null) ...[
-                NoticeBanner.error(error, onDismiss: vm.dismissError),
                 const SizedBox(height: AppSpacing.lg),
               ],
               DeviceConnectionCard(
                 state: vm.connectionState,
                 device: vm.device,
+                error: vm.deviceError,
                 onDisconnect: vm.disconnectDevice,
+                onDismissError: vm.dismissDeviceError,
+                disconnectEnabled: !sessionBusy,
               ),
               const SizedBox(height: AppSpacing.lg),
-              StreamingStatusCard(
-                state: vm.streamState,
-                stats: vm.stats,
+              LiveMonitoringCard(
+                state: vm.monitorState,
+                elapsed: vm.monitoredDuration,
+                playback: vm.playback,
+                muted: vm.isMuted,
+                level: vm.signalLevel,
                 receivingData: vm.isReceivingData,
+                onToggleMute: vm.toggleMute,
+                error: vm.monitoringError,
+                playbackError: vm.playbackError,
               ),
               const SizedBox(height: AppSpacing.lg),
-              AnalysisStatusCard(
-                status: vm.analysisStatus,
-                failedDuring: vm.failedDuring,
-                result: vm.result,
+              RecordingCard(
+                status: vm.recordingStatus,
+                recording: vm.recording,
+                liveDuration: vm.monitoredDuration,
+                player: vm.player,
+                replayEnabled: !sessionBusy,
+                error: vm.recordingError,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              LocalPredictionCard(
+                modelStatus: vm.modelStatus,
+                status: vm.localStatus,
+                prediction: vm.localPrediction,
+                showRawOutput: showRawModelOutput,
+                error: vm.localError,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              BackendAnalysisCard(
+                status: vm.backendStatus,
+                result: vm.backendResult,
+                isMock: vm.backendIsMock,
+                error: vm.backendError,
               ),
             ],
           ),
           bottomNavigationBar: PrimaryActionBar(
             action: vm.primaryAction,
             onConnect: () => _connect(context),
-            onStart: vm.startStreaming,
-            onStop: vm.stopStreaming,
+            onStart: vm.startMonitoring,
+            onStop: vm.stopMonitoring,
           ),
         );
       },

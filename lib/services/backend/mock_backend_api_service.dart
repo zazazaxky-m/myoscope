@@ -1,92 +1,57 @@
 import 'dart:async';
 
 import '../../models/analysis_result.dart';
-import '../../models/audio_chunk.dart';
 import 'backend_api_service.dart';
 
-/// MOCK ONLY. Accepts audio and replies with a simulated, clearly labelled
-/// response. It performs no analysis and returns no medical information.
+/// MOCK ONLY. Pretends to upload and replies with a clearly labelled
+/// simulated response. No audio leaves the phone and no analysis is done.
 class MockBackendApiService implements BackendApiService {
   MockBackendApiService({
-    this.analysisStartDelay = const Duration(milliseconds: 600),
+    this.uploadDuration = const Duration(milliseconds: 900),
     this.analysisDuration = const Duration(seconds: 2),
   });
 
-  final Duration analysisStartDelay;
+  final Duration uploadDuration;
   final Duration analysisDuration;
 
   final StreamController<BackendEvent> _events =
       StreamController<BackendEvent>.broadcast();
   final List<Timer> _timers = [];
-  bool _sessionOpen = false;
-  int _chunksReceived = 0;
 
   @override
   Stream<BackendEvent> get events => _events.stream;
 
   @override
-  Future<void> openSession() async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+  Future<void> submitRecording(RecordingSubmission submission) async {
     _cancelTimers();
-    _sessionOpen = true;
-    _chunksReceived = 0;
-  }
-
-  @override
-  Future<void> sendChunk(AudioChunk chunk) async {
-    if (!_sessionOpen) {
-      throw const BackendException(
-        BackendErrorKind.rejected,
-        'No open session',
-      );
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-    _chunksReceived++;
-  }
-
-  @override
-  Future<void> finishSession() async {
-    if (!_sessionOpen) {
-      throw const BackendException(
-        BackendErrorKind.rejected,
-        'No open session',
-      );
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    _sessionOpen = false;
-    final chunks = _chunksReceived;
+    await Future<void>.delayed(uploadDuration);
+    final seconds = submission.recording.duration.inMilliseconds / 1000;
     _timers
-      ..add(Timer(analysisStartDelay, () => _emit(const AnalysisStarted())))
-      ..add(Timer(analysisStartDelay + analysisDuration, () {
-        _emit(
-          AnalysisResultReceived(
-            AnalysisResult(
-              fields: {
-                'Response': 'Simulated completion',
-                'Chunks received': '$chunks',
-                'Note': 'Mock backend. No AI analysis was performed.',
-              },
-              receivedAt: DateTime.now(),
-              isMock: true,
-            ),
-          ),
-        );
+      ..add(Timer(Duration.zero, () => _emit(const BackendProcessing())))
+      ..add(Timer(analysisDuration, () {
+        _emit(BackendResultReceived(AnalysisResult(
+          fields: {
+            'Response': 'Simulated completion',
+            'Audio received': '${seconds.toStringAsFixed(1)} s',
+            'Note': 'Mock server. No audio was uploaded and no AI analysis '
+                'was performed.',
+          },
+          receivedAt: DateTime.now(),
+          isMock: true,
+        )));
       }));
   }
 
   @override
-  Future<void> cancelSession() async {
-    _sessionOpen = false;
-    _cancelTimers();
-  }
+  Future<void> cancel() async => _cancelTimers();
 
   void _emit(BackendEvent event) {
     if (!_events.isClosed) _events.add(event);
   }
 
   void _cancelTimers() {
-    for (final timer in _timers) {
-      timer.cancel();
+    for (final t in _timers) {
+      t.cancel();
     }
     _timers.clear();
   }

@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../models/app_error.dart';
 import '../../../models/bluetooth_connection_state.dart';
 import '../../../models/bluetooth_device_model.dart';
+import '../../widgets/notice_banner.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/status_pill.dart';
 import '../status_presentation.dart';
@@ -13,44 +15,60 @@ class DeviceConnectionCard extends StatelessWidget {
     super.key,
     required this.state,
     required this.device,
+    required this.error,
     required this.onDisconnect,
+    required this.onDismissError,
+    this.disconnectEnabled = true,
   });
 
   final BluetoothConnectionState state;
   final BluetoothDeviceModel? device;
+  final AppError? error;
   final VoidCallback onDisconnect;
+  final VoidCallback onDismissError;
+  final bool disconnectEnabled;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final connected = state == BluetoothConnectionState.connected;
     final name = device?.name ?? 'No device connected';
+    final err = error;
 
     return SectionCard(
       title: 'Device',
       icon: Icons.sensors,
       trailing: StatusPill(label: state.label, tone: state.tone),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: text.bodyLarge),
-                const SizedBox(height: AppSpacing.xs),
-                Text(_hint(state, device), style: text.bodySmall),
-              ],
-            ),
-          ),
-          if (connected) ...[
-            const SizedBox(width: AppSpacing.md),
-            OutlinedButton(
-              onPressed: onDisconnect,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: text.bodyLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(_hint(state, device), style: text.bodySmall),
+                  ],
+                ),
               ),
-              child: const Text('Disconnect'),
-            ),
+              if (connected) ...[
+                const SizedBox(width: AppSpacing.md),
+                OutlinedButton(
+                  onPressed: disconnectEnabled ? onDisconnect : null,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                  ),
+                  child: const Text('Disconnect'),
+                ),
+              ],
+            ],
+          ),
+          if (err != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            NoticeBanner.error(err, onDismiss: onDismissError),
           ],
         ],
       ),
@@ -59,17 +77,18 @@ class DeviceConnectionCard extends StatelessWidget {
 
   static String _hint(BluetoothConnectionState state, BluetoothDeviceModel? d) {
     return switch (state) {
-      BluetoothConnectionState.connected =>
-        d?.isMock == true ? 'Simulated device (mock mode)' : 'Ready to stream',
-      BluetoothConnectionState.connecting => 'Establishing a secure link',
-      BluetoothConnectionState.scanning => 'Looking for nearby devices',
+      BluetoothConnectionState.connected => d?.isMock == true
+          ? 'Simulated device (mock mode)'
+          : 'Bluetooth headset audio',
+      BluetoothConnectionState.connecting => 'Opening the device audio link',
+      BluetoothConnectionState.scanning => 'Checking paired devices',
       BluetoothConnectionState.bluetoothDisabled =>
         'Turn on Bluetooth to continue',
       BluetoothConnectionState.permissionRequired =>
-        'Bluetooth access is required',
+        'Bluetooth and microphone access are required',
       BluetoothConnectionState.connectionFailed => 'Try connecting again',
       BluetoothConnectionState.disconnected =>
-        'Switch on the device, then tap Connect device',
+        'Pair and switch on the stethoscope, then tap Connect device',
     };
   }
 }

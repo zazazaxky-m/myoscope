@@ -1,214 +1,325 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:myoscope/models/analysis_status.dart';
+import 'package:myoscope/models/analysis_result.dart';
 import 'package:myoscope/models/app_error.dart';
-import 'package:myoscope/models/audio_stream_state.dart';
 import 'package:myoscope/models/bluetooth_connection_state.dart';
+import 'package:myoscope/models/session_status.dart';
 import 'package:myoscope/presentation/home/home_view_model.dart';
-import 'package:myoscope/services/audio/audio_stream_service.dart';
-import 'package:myoscope/services/audio/mock_packet_codec.dart';
+import 'package:myoscope/services/audio/monitoring_session.dart';
 import 'package:myoscope/services/backend/backend_api_service.dart';
+import 'package:myoscope/services/bluetooth/bluetooth_audio_service.dart';
+import 'package:myoscope/services/inference/local_analysis_service.dart';
+import 'package:myoscope/services/inference/local_inference_service.dart';
+import 'package:myoscope/services/recording/audio_recorder.dart';
 
 import 'fakes.dart';
 
 void main() {
-  late FakeBluetoothService bluetooth;
+  late FakeBluetoothAudioService bluetooth;
+  late FakeInferenceService inference;
   late FakeBackendApiService backend;
-  late AudioStreamService pipeline;
+  late FakeRecordingPlayer player;
+  late InMemoryWavRecorder recorder;
   late HomeViewModel vm;
 
   setUp(() {
-    bluetooth = FakeBluetoothService();
+    bluetooth = FakeBluetoothAudioService();
+    inference = FakeInferenceService();
     backend = FakeBackendApiService();
-    pipeline = AudioStreamService(
-      bluetooth: bluetooth,
-      backend: backend,
-      decoder: MockPacketCodec(),
-    );
+    player = FakeRecordingPlayer();
+    recorder = InMemoryWavRecorder();
     vm = HomeViewModel(
       bluetooth: bluetooth,
+      session: MonitoringSession(audio: bluetooth, recorder: recorder),
+      localAnalysis: LocalAnalysisService(
+        inference: inference,
+        readWavBytes: (_) async => recorder.lastWav!,
+      ),
       backend: backend,
-      pipeline: pipeline,
-      isMockMode: false,
+      player: player,
     );
   });
 
-  tearDown(() async {
-    vm.dispose();
-    await pipeline.dispose();
-  });
+  tearDown(() => vm.dispose());
 
   Future<void> connect() async {
-    await vm.connectDevice();
-    await settle();
+    await vm.loadModel();
+    expect(await vm.connectDevice(), isTrue);
     await vm.selectDevice(testDevice);
   }
 
-  test('starts disconnected with connect as the primary action', () {
-    expect(vm.connectionState, BluetoothConnectionState.disconnected);
-    expect(vm.streamState, AudioStreamState.idle);
-    expect(vm.analysisStatus, AnalysisStatus.notConnected);
-    expect(vm.primaryAction, PrimaryAction.connect);
+  Future<void> flush() => Future<void>.delayed(Duration.zero);
+
+  group('device', () {
+    test('lists paired devices and connects to the active one', () async {
+      expect(await vm.connectDevice(), isTrue);
+      expect(vm.devices, [testDevice, pairedOnlyDevice]);
+      await vm.selectDevice(testDevice);
+      expect(vm.connectionState, BluetoothConnectionState.connected);
+      expect(vm.monitorState, MonitorState.ready);
+      expect(vm.primaryAction, PrimaryAction.startMonitoring);
+    });
+
+    test('a paired but not connected device is refused', () async {
+      await vm.connectDevice();
+      await vm.selectDevice(pairedOnlyDevice);
+      expect(vm.connectionState, BluetoothConnectionState.connectionFailed);
+      expect(vm.deviceError?.kind, AppErrorKind.deviceNotConnected);
+    });
+
+    test('Bluetooth off', () async {
+      bluetooth.availability = BluetoothAvailability.disabled;
+      expect(await vm.connectDevice(), isFalse);
+      expect(vm.connectionState, BluetoothConnectionState.bluetoothDisabled);
+      expect(vm.deviceError?.kind, AppErrorKind.bluetoothDisabled);
+    });
+
+    test('permission denied', () async {
+      bluetooth
+        ..availability = BluetoothAvailability.permissionRequired
+        ..grantPermissions = false;
+      expect(await vm.connectDevice(), isFalse);
+      expect(vm.deviceError?.kind, AppErrorKind.permissionDenied);
+    });
+
+    test('permission granted on request continues', () async {
+      bluetooth.availability = BluetoothAvailability.permissionRequired;
+      expect(await vm.connectDevice(), isTrue);
+    });
+
+    test('no paired devices', () async {
+      bluetooth.devices = const [];
+      expect(await vm.connectDevice(), isFalse);
+      expect(vm.deviceError?.kind, AppErrorKind.deviceNotFound);
+    });
+
+    test('connect failure', () async {
+      bluetooth.connectError = const BluetoothAudioException(
+          BluetoothAudioErrorKind.platform, 'boom');
+      await vm.connectDevice();
+      await vm.selectDevice(testDevice);
+      expect(vm.connectionState, BluetoothConnectionState.connectionFailed);
+      expect(vm.deviceError?.kind, AppErrorKind.connectionFailed);
+      expect(vm.device, isNull);
+    });
   });
 
-  test('reports Bluetooth disabled', () async {
-    bluetooth.availability = BluetoothAvailability.disabled;
-    await vm.connectDevice();
+  group('session', () {
+    test('full flow: monitor, record, local AI, upload, backend result',
+        () async {
+      await connect();
+      await vm.startMonitoring();
+      expect(vm.monitorState, MonitorState.monitoring);
+      expect(vm.recordingStatus, RecordingStatus.recording);
 
-    expect(vm.connectionState, BluetoothConnectionState.bluetoothDisabled);
-    expect(vm.error?.kind, AppErrorKind.bluetoothDisabled);
-  });
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      expect(vm.monitoredDuration, const Duration(milliseconds: 3200));
 
-  test('reports permission denied', () async {
-    bluetooth
-      ..availability = BluetoothAvailability.permissionRequired
-      ..grantPermission = false;
-    await vm.connectDevice();
+      await vm.stopMonitoring();
+      expect(vm.monitorState, MonitorState.stopped);
+      expect(vm.recordingStatus, RecordingStatus.saved);
+      expect(vm.recording!.duration, const Duration(milliseconds: 3200));
+      expect(player.calls, contains('load'));
 
-    expect(vm.connectionState, BluetoothConnectionState.permissionRequired);
-    expect(vm.error?.kind, AppErrorKind.permissionDenied);
-  });
+      expect(vm.localStatus, LocalAnalysisStatus.completed);
+      expect(vm.localPrediction!.rawOutput, 0.42);
+      expect(inference.lastFeatures!.length, 532);
 
-  test('scans after permission is granted', () async {
-    bluetooth.availability = BluetoothAvailability.permissionRequired;
-    await vm.connectDevice();
+      expect(backend.submissions.single.localPrediction!.rawOutput, 0.42);
+      expect(vm.backendStatus, BackendAnalysisStatus.processing);
 
-    expect(vm.connectionState, BluetoothConnectionState.scanning);
-    await settle();
-    expect(vm.discoveredDevices, [testDevice]);
-  });
+      backend.emit(BackendResultReceived(AnalysisResult(
+        fields: const {'k': 'v'},
+        receivedAt: DateTime(2026),
+        isMock: true,
+      )));
+      await flush();
+      expect(vm.backendStatus, BackendAnalysisStatus.completed);
+      expect(vm.backendResult!.fields, {'k': 'v'});
+      // The backend result never overwrites the local one.
+      expect(vm.localPrediction!.rawOutput, 0.42);
+    });
 
-  test('reports device not found when the scan finds nothing', () async {
-    bluetooth.devicesToFind = [];
-    await vm.connectDevice();
-    await settle();
+    test('records the original PCM unchanged', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(0.2, amplitude: 1234);
+      await flush();
+      await vm.stopMonitoring();
+      final wav = recorder.lastWav!;
+      expect(wav.length, 44 + 2 * 1600 * 2);
+      final first = wav.buffer.asByteData().getInt16(44, Endian.little);
+      expect(first, 1234);
+    });
 
-    expect(vm.connectionState, BluetoothConnectionState.disconnected);
-    expect(vm.error?.kind, AppErrorKind.deviceNotFound);
-  });
+    test('local AI failure does not block the upload', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(1); // shorter than the model needs
+      await flush();
+      await vm.stopMonitoring();
 
-  test('reports a failed connection', () async {
-    bluetooth.connectError = Exception('refused');
-    await connect();
+      expect(vm.recordingStatus, RecordingStatus.saved);
+      expect(vm.localStatus, LocalAnalysisStatus.failed);
+      expect(vm.localError?.kind, AppErrorKind.preprocessingFailed);
+      expect(vm.localPrediction, isNull);
+      expect(backend.submissions.single.localPrediction, isNull);
+      expect(vm.backendStatus, BackendAnalysisStatus.processing);
+    });
 
-    expect(vm.connectionState, BluetoothConnectionState.connectionFailed);
-    expect(vm.device, isNull);
-    expect(vm.error?.kind, AppErrorKind.connectionFailed);
-  });
+    test('an unexpected local error still lets the upload run', () async {
+      inference.predictErrorObject = StateError('unexpected');
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      await vm.stopMonitoring();
+      expect(vm.localStatus, LocalAnalysisStatus.failed);
+      expect(vm.localError?.kind, AppErrorKind.localInferenceFailed);
+      expect(backend.submissions, hasLength(1));
+    });
 
-  test('connects and becomes ready to stream', () async {
-    await connect();
+    test('model unavailable: recording and upload still work', () async {
+      inference.loadError = const LocalInferenceException(
+          LocalInferenceErrorKind.modelUnavailable, 'missing');
+      await connect();
+      expect(vm.modelStatus, ModelStatus.unavailable);
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      await vm.stopMonitoring();
+      expect(vm.recordingStatus, RecordingStatus.saved);
+      expect(vm.localStatus, LocalAnalysisStatus.skipped);
+      expect(backend.submissions, hasLength(1));
+    });
 
-    expect(vm.connectionState, BluetoothConnectionState.connected);
-    expect(vm.device, testDevice);
-    expect(vm.streamState, AudioStreamState.ready);
-    expect(vm.primaryAction, PrimaryAction.startStreaming);
-  });
+    test('upload failure keeps the recording and local result', () async {
+      backend.submitError = const BackendException(
+          BackendErrorKind.networkUnavailable, 'offline');
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      await vm.stopMonitoring();
+      expect(vm.backendStatus, BackendAnalysisStatus.failed);
+      expect(vm.backendError?.kind, AppErrorKind.networkUnavailable);
+      expect(vm.recording, isNotNull);
+      expect(vm.localStatus, LocalAnalysisStatus.completed);
+    });
 
-  test('full session: stream, stop, then show the backend result', () async {
-    await connect();
-    await vm.startStreaming();
-    expect(vm.streamState, AudioStreamState.streaming);
-    expect(vm.analysisStatus, AnalysisStatus.sendingData);
-    expect(vm.primaryAction, PrimaryAction.stopStreaming);
+    test('backend analysis error is shown on the backend card only', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      await vm.stopMonitoring();
+      backend.emit(const BackendAnalysisError('bad audio'));
+      await flush();
+      expect(vm.backendError?.kind, AppErrorKind.backendAnalysisFailed);
+      expect(vm.localError, isNull);
+      expect(vm.localStatus, LocalAnalysisStatus.completed);
+    });
 
-    bluetooth.emitPacket(MockPacketCodec.encode(0, Uint8List(8)));
-    await settle();
-    await settle();
+    test('playback failure does not stop monitoring or recording', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitPlayback(PlaybackStatus.failed);
+      bluetooth.emitSeconds(0.5);
+      await flush();
+      expect(vm.playbackError?.kind, AppErrorKind.playbackFailed);
+      expect(vm.monitorState, MonitorState.monitoring);
+      expect(vm.recordingStatus, RecordingStatus.recording);
+    });
 
-    await vm.stopStreaming();
-    expect(vm.streamState, AudioStreamState.stopped);
-    expect(vm.analysisStatus, AnalysisStatus.waitingForAnalysis);
-    expect(vm.primaryAction, PrimaryAction.analysisInProgress);
-    expect(backend.sentSequences, [0]);
+    test('mute affects playback only', () async {
+      await connect();
+      await vm.startMonitoring();
+      await vm.toggleMute();
+      bluetooth.emitSeconds(0.5);
+      await flush();
+      expect(vm.isMuted, isTrue);
+      expect(bluetooth.muteCalls.last, isTrue);
+      expect(vm.monitorState, MonitorState.monitoring);
+      expect(vm.monitoredDuration, const Duration(milliseconds: 500));
+    });
 
-    backend.eventsController.add(const AnalysisStarted());
-    await settle();
-    expect(vm.analysisStatus, AnalysisStatus.analyzing);
+    test('capture error keeps what was recorded', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      bluetooth.failAudio();
+      await flush();
+      await flush();
+      expect(vm.monitorState, MonitorState.interrupted);
+      expect(vm.monitoringError?.kind, AppErrorKind.streamInterrupted);
+      expect(vm.recordingStatus, RecordingStatus.saved);
+      expect(vm.recording!.duration, const Duration(milliseconds: 3200));
+    });
 
-    backend.emitResult({'Status': 'ok'});
-    await settle();
-    expect(vm.analysisStatus, AnalysisStatus.analysisCompleted);
-    expect(vm.result?.fields, {'Status': 'ok'});
-    expect(vm.primaryAction, PrimaryAction.startStreaming);
-  });
+    test('device disconnect while monitoring keeps the recording', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(1);
+      await flush();
+      bluetooth.dropLink();
+      await flush();
+      await flush();
+      expect(vm.connectionState, BluetoothConnectionState.disconnected);
+      expect(vm.deviceError?.kind, AppErrorKind.deviceDisconnected);
+      expect(vm.monitorState, MonitorState.interrupted);
+      expect(vm.recordingStatus, RecordingStatus.saved);
+    });
 
-  test('ignores a repeated result after completion', () async {
-    await connect();
-    await vm.startStreaming();
-    await vm.stopStreaming();
-    backend.emitResult({'Status': 'first'});
-    await settle();
-    backend.emitResult({'Status': 'second'});
-    await settle();
+    test('audio input that never opens', () async {
+      bluetooth.startError = const BluetoothAudioException(
+          BluetoothAudioErrorKind.audioInputUnavailable, 'SCO timeout');
+      await connect();
+      await vm.startMonitoring();
+      expect(vm.monitorState, MonitorState.ready);
+      expect(vm.monitoringError?.kind, AppErrorKind.audioInputUnavailable);
+      expect(vm.recordingStatus, RecordingStatus.none);
+    });
 
-    expect(vm.result?.fields, {'Status': 'first'});
-  });
+    test('stopping with no audio is a recording error, nothing uploaded',
+        () async {
+      await connect();
+      await vm.startMonitoring();
+      await vm.stopMonitoring();
+      expect(vm.recordingStatus, RecordingStatus.failed);
+      expect(vm.recordingError?.kind, AppErrorKind.recordingFailed);
+      expect(vm.backendStatus, BackendAnalysisStatus.skipped);
+      expect(backend.submissions, isEmpty);
+    });
 
-  test('backend error marks the analysis as failed', () async {
-    await connect();
-    await vm.startStreaming();
-    await vm.stopStreaming();
-    backend.eventsController.add(const AnalysisErrorReceived('bad audio'));
-    await settle();
+    test('a new session clears the previous results', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      await vm.stopMonitoring();
+      await vm.startMonitoring();
+      expect(vm.recording, isNull);
+      expect(vm.localPrediction, isNull);
+      expect(vm.backendResult, isNull);
+      expect(vm.localStatus, LocalAnalysisStatus.waiting);
+    });
 
-    expect(vm.analysisStatus, AnalysisStatus.analysisFailed);
-    expect(vm.failedDuring, AnalysisStatus.waitingForAnalysis);
-    expect(vm.error?.kind, AppErrorKind.analysisFailed);
-  });
-
-  test('backend unavailable at start keeps the session closed', () async {
-    backend.openError =
-        const BackendException(BackendErrorKind.unavailable, 'offline');
-    await connect();
-    await vm.startStreaming();
-
-    expect(vm.streamState, AudioStreamState.ready);
-    expect(vm.analysisStatus, AnalysisStatus.notConnected);
-    expect(vm.error?.kind, AppErrorKind.backendUnavailable);
-  });
-
-  test('unexpected disconnect while streaming interrupts the session',
-      () async {
-    await connect();
-    await vm.startStreaming();
-
-    bluetooth.disconnects.add(null);
-    await settle();
-
-    expect(vm.connectionState, BluetoothConnectionState.disconnected);
-    expect(vm.streamState, AudioStreamState.interrupted);
-    expect(vm.analysisStatus, AnalysisStatus.analysisFailed);
-    expect(vm.error?.kind, AppErrorKind.streamInterrupted);
-    expect(backend.cancelled, isTrue);
-    expect(vm.primaryAction, PrimaryAction.connect);
-  });
-
-  test('unexpected disconnect while idle reports the disconnection', () async {
-    await connect();
-    bluetooth.disconnects.add(null);
-    await settle();
-
-    expect(vm.streamState, AudioStreamState.idle);
-    expect(vm.error?.kind, AppErrorKind.deviceDisconnected);
-  });
-
-  test('disconnect while streaming stops gracefully first', () async {
-    await connect();
-    await vm.startStreaming();
-    await vm.disconnectDevice();
-
-    expect(backend.finished, isTrue);
-    expect(vm.connectionState, BluetoothConnectionState.disconnected);
-    expect(vm.streamState, AudioStreamState.idle);
-  });
-
-  test('does not start a second session while one is in progress', () async {
-    await connect();
-    await vm.startStreaming();
-    await vm.startStreaming();
-
-    expect(bluetooth.startStreamingCalls, 1);
+    test('late backend events after a new session are ignored', () async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(3.2);
+      await flush();
+      await vm.stopMonitoring();
+      await vm.startMonitoring();
+      backend.emit(BackendResultReceived(AnalysisResult(
+          fields: const {'old': 'x'},
+          receivedAt: DateTime(2026),
+          isMock: true)));
+      await flush();
+      expect(vm.backendResult, isNull);
+    });
   });
 }

@@ -23,16 +23,17 @@ class PrimaryActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, icon, onPressed) = switch (action) {
       PrimaryAction.connect => ('Connect device', Icons.bluetooth, onConnect),
-      PrimaryAction.searching => ('Searching', null, null),
+      PrimaryAction.searching => ('Checking devices', null, null),
       PrimaryAction.connecting => ('Connecting', null, null),
-      PrimaryAction.startStreaming => (
-          'Start streaming',
+      PrimaryAction.startMonitoring => (
+          'Start monitoring',
           Icons.play_arrow,
           onStart
         ),
-      PrimaryAction.startingStream => ('Starting', null, null),
-      PrimaryAction.stopStreaming => ('Stop streaming', Icons.stop, onStop),
-      PrimaryAction.analysisInProgress => ('Analysis in progress', null, null),
+      PrimaryAction.starting => ('Starting', null, null),
+      PrimaryAction.stopMonitoring => ('Stop and save', Icons.stop, onStop),
+      PrimaryAction.stopping => ('Saving recording', null, null),
+      PrimaryAction.analyzing => ('Analyzing recording', null, null),
     };
 
     return Container(
@@ -46,6 +47,9 @@ class PrimaryActionBar extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: FilledButton(
             onPressed: onPressed,
+            style: action == PrimaryAction.stopMonitoring
+                ? FilledButton.styleFrom(backgroundColor: AppColors.error)
+                : null,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

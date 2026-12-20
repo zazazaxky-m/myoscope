@@ -9,7 +9,7 @@ SCRATCH         := $(CURDIR)/.build
 # Testcontainers in a container: host network + the Docker socket.
 JAVA_TEST_RUN   := docker run --rm --network host -v /var/run/docker.sock:/var/run/docker.sock
 
-.PHONY: help env up down logs ps smoke test test-ml test-ml-fast test-auth test-detection images ml-image ml-golden ml-bench openapi
+.PHONY: help env up down logs ps smoke test test-ml test-ml-fast test-auth test-detection test-frontend images ml-image ml-golden ml-bench openapi
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -32,7 +32,7 @@ ps: ## Show service status and health
 smoke: env ## End-to-end smoke test through the gateway (starts the stack if needed)
 	scripts/smoke_test.sh
 
-test: test-ml test-auth test-detection ## Run every test suite
+test: test-ml test-auth test-detection test-frontend ## Run every test suite
 
 ml-image: ## Build the ml-service runtime image
 	docker build --target runtime -t $(ML_IMAGE) $(ML_DIR)
@@ -53,9 +53,14 @@ test-detection: ## detection-service: Maven verify (Testcontainers PostgreSQL + 
 	docker build --target test -t myoscope-detection-service:test services/detection-service
 	$(JAVA_TEST_RUN) myoscope-detection-service:test
 
+test-frontend: ## frontend: ESLint + TypeScript + Vitest (Testing Library, axe-core) in Node 26
+	docker build --target test -t myoscope-frontend:test services/frontend
+	docker run --rm myoscope-frontend:test
+
 images: ml-image ## Build all runtime images
 	docker build --target runtime -t myoscope-auth-service:dev services/auth-service
 	docker build --target runtime -t myoscope-detection-service:dev services/detection-service
+	docker build --target runtime -t myoscope-frontend:dev services/frontend
 
 ml-golden: ## ml-service: re-record golden output (only for intended changes)
 	docker build --target test -t $(ML_TEST_IMAGE) $(ML_DIR)

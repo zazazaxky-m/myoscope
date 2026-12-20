@@ -19,11 +19,13 @@ make smoke   # end-to-end check through the gateway
 make down
 ```
 
-Everything is served through the gateway at <http://127.0.0.1:8080>:
+Everything is served through the gateway at <http://localhost:8080>. Open the app at exactly the
+host in `S3_PUBLIC_ENDPOINT` (default `http://localhost:8080`): audio links are signed for that host,
+so on `127.0.0.1` the player cannot load recordings.
 
 | Path | What |
 |---|---|
-| `/` | web app (placeholder until phase 4) |
+| `/` | web app: patients (`/pasien`), doctors (`/dokter`), admins (`/admin`) |
 | `/api/v1/auth/...` | accounts and tokens — docs at `/api/v1/auth/docs/ui` |
 | `/api/v1/...` | recordings and AI results — docs at `/api/v1/docs/ui` |
 
@@ -32,7 +34,8 @@ The first admin account is created from `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_P
 ## Tests
 
 ```bash
-make test    # ml-service (pytest), auth-service and detection-service (JUnit + Testcontainers)
+make test           # every suite below
+make test-frontend  # web app: ESLint + TypeScript + Vitest (Testing Library, axe-core)
 ```
 
 ## Documentation

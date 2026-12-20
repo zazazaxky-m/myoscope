@@ -60,3 +60,6 @@ coverage/
 
 # local build output (make openapi)
 .build/
+
+# Local browser-automation scratch (may hold test credentials)
+.playwright-mcp/

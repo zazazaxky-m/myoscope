@@ -42,7 +42,10 @@ services:
 
   frontend:
     <<: *hardening
-    build: ./services/frontend
+    build:
+      context: ./services/frontend
+      args:
+        VITE_PRIVACY_CONTACT: ${PRIVACY_CONTACT:-}
     image: myoscope-frontend:dev
     read_only: true
     tmpfs: [/tmp]

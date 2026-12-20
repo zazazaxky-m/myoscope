@@ -1,0 +1,113 @@
+/* Myoscope design tokens as a Tailwind CSS v4 theme (source: tokens.json).
+   Phase 4b imports this from the frontend's main stylesheet: @import "tailwindcss"; @import "./theme.css";
+   Utilities then exist as bg-surface-page, text-ink-900, border-border-control, rounded-md, shadow-card, ... */
+
+@theme {
+  /* Only Myoscope colors exist: Tailwind's default palette is switched off. */
+  --color-*: initial;
+  --color-white: #ffffff;
+
+  /* colors */
+  --color-surface-page: #f4f7f7;
+  --color-surface-card: #ffffff;
+  --color-surface-sunken: #e9efef;
+  --color-ink-900: #102a2e;
+  --color-ink-700: #3a5155;
+  --color-ink-500: #56696d;
+  --color-primary-700: #0b4f55;
+  --color-primary-600: #0e6770;
+  --color-primary-100: #dceeee;
+  --color-primary-50: #eef6f6;
+  --color-aqua-300: #7cc4c2;
+  --color-border-subtle: #d8e2e3;
+  --color-border-control: #748a8d;
+  --color-normal-fg: #1d4e89;
+  --color-normal-bg: #e7eef8;
+  --color-normal-border: #b9cce8;
+  --color-normal-bar: #2b5d9b;
+  --color-abnormal-fg: #9a3412;
+  --color-abnormal-bg: #fdede3;
+  --color-abnormal-border: #f1c2a2;
+  --color-abnormal-bar: #d9773d;
+  --color-poor-fg: #4a5561;
+  --color-poor-bg: #eef1f4;
+  --color-poor-border: #ccd3da;
+  --color-poor-bar: #8794a1;
+  --color-poor-hatch: #b8c1ca;
+  --color-danger-600: #b42318;
+  --color-danger-50: #fef3f2;
+  --color-warning-fg: #7a4b00;
+  --color-warning-bg: #fff6e0;
+  --color-warning-border: #ecd39a;
+  --color-glass: rgba(255,255,255,0.72);
+  --color-glass-strong: rgba(255,255,255,0.88);
+  --color-glass-border: rgba(216,226,227,0.80);
+  --color-glass-edge: rgba(255,255,255,0.75);
+  --color-focus-ring: var(--color-primary-600);
+
+  /* type */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --text-display: 48px;
+  --text-display--line-height: 56px;
+  --text-display--font-weight: 800;
+  --text-display--letter-spacing: -0.02em;
+  --text-h1: 32px;
+  --text-h1--line-height: 40px;
+  --text-h1--font-weight: 700;
+  --text-h1--letter-spacing: -0.01em;
+  --text-h2: 24px;
+  --text-h2--line-height: 32px;
+  --text-h2--font-weight: 700;
+  --text-h3: 18px;
+  --text-h3--line-height: 26px;
+  --text-h3--font-weight: 600;
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 28px;
+  --text-body-lg--font-weight: 400;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-body--font-weight: 400;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 20px;
+  --text-body-sm--font-weight: 400;
+  --text-label: 14px;
+  --text-label--line-height: 20px;
+  --text-label--font-weight: 600;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
+  --text-caption--letter-spacing: 0.02em;
+  --text-data-lg: 32px;
+  --text-data-lg--line-height: 40px;
+  --text-data-lg--font-weight: 700;
+  --text-data: 14px;
+  --text-data--line-height: 20px;
+  --text-data--font-weight: 600;
+  --text-mono-sm: 13px;
+  --text-mono-sm--line-height: 20px;
+  --text-mono-sm--font-weight: 400;
+
+  /* radius (radius-sm -> rounded-sm, ...) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* shadows */
+  --shadow-card: 0 1px 2px rgba(16,42,46,0.06), 0 1px 3px rgba(16,42,46,0.08);
+  --shadow-dialog: 0 12px 32px rgba(16,42,46,0.18), 0 2px 6px rgba(16,42,46,0.10);
+  --shadow-glass: inset 0 1px 0 rgba(255,255,255,0.75), 0 1px 2px rgba(16,42,46,0.05), 0 10px 30px -12px rgba(16,42,46,0.16);
+  --shadow-glow: 0 6px 20px -6px rgba(14,103,112,0.45);
+
+  /* effects */
+  --blur-glass: 18px;
+
+  /* sizes */
+  --spacing-control-h: 44px;
+  --spacing-control-h-sm: 36px;
+  --container-content-max: 1200px;
+  --container-reading-max: 680px;
+}
+
+/* Spacing uses Tailwind's 4px scale (p-1 = 4px ... p-16 = 64px), the same steps as space-1..space-16. */

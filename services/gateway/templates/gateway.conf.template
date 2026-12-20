@@ -32,6 +32,9 @@ limit_conn_status 429;
 # Credential endpoints: 30 per minute per IP (clinics may share one public IP); accounts are
 # additionally locked by auth-service after 5 failed logins.
 limit_req_zone $binary_remote_addr zone=auth_strict:10m rate=30r/m;
+# Token refresh: every page load and new tab of the web app calls it, and it needs a valid 256-bit
+# refresh token (not a guessing target), so it gets its own, looser zone.
+limit_req_zone $binary_remote_addr zone=auth_refresh:10m rate=120r/m;
 # Uploads: 12 per minute. Only POST is counted (an empty key is not limited).
 map $request_method $upload_limit_key {
     POST    $binary_remote_addr;
@@ -77,8 +80,14 @@ server {
     }
 
     # ---------------------------------------------------------------- auth-service
-    location ~ ^/api/v1/auth/(login|register|refresh)$ {
+    location ~ ^/api/v1/auth/(login|register)$ {
         limit_req zone=auth_strict burst=10 nodelay;
+        include /etc/nginx/snippets/api.conf;
+        proxy_pass http://auth_service;
+    }
+
+    location = /api/v1/auth/refresh {
+        limit_req zone=auth_refresh burst=40 nodelay;
         include /etc/nginx/snippets/api.conf;
         proxy_pass http://auth_service;
     }

@@ -1,0 +1,59 @@
+# --- Secrets & env ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Model weights, datasets, patient data (never commit) ---
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.ckpt
+models/
+ml-training/data/
+ml-training/artifacts/
+ml-training/runs/
+data/
+uploads/
+
+# Audio files: blocked by default (may be patient data).
+# Only deterministic synthetic fixtures generated for tests are allowed.
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.flac
+*.webm
+!**/tests/fixtures/synthetic/**
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# --- Node ---
+node_modules/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+.DS_Store
+*.swp

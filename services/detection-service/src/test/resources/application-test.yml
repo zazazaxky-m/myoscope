@@ -1,0 +1,13 @@
+myoscope:
+  storage:
+    region: us-east-1
+    presign-ttl: 5m
+  worker:
+    poll-interval: 500ms
+    base-backoff: 200ms
+    max-backoff: 1s
+    max-attempts: 50
+logging:
+  structured:
+    format:
+      console: ""

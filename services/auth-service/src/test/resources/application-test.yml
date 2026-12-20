@@ -1,0 +1,12 @@
+myoscope:
+  jwt:
+    private-key-path: ${java.io.tmpdir}/myoscope-auth-test/jwt-private.pem
+    generate-if-missing: true
+  initial-admin:
+    email: admin@myoscope.test
+    password: Kuat-Sekali-Rahasia-2026
+    full-name: Test Admin
+logging:
+  structured:
+    format:
+      console: ""

@@ -5,13 +5,16 @@ ML_DIR          := services/ml-service
 ML_TEST_IMAGE   := myoscope-ml-service:test
 ML_IMAGE        := myoscope-ml-service:dev
 ML_MODELS_VOL   := myoscope_ml-models
+SCRATCH         := $(CURDIR)/.build
+# Testcontainers in a container: host network + the Docker socket.
+JAVA_TEST_RUN   := docker run --rm --network host -v /var/run/docker.sock:/var/run/docker.sock
 
-.PHONY: help test test-ml test-ml-fast ml-image ml-golden ml-bench openapi
+.PHONY: help test test-ml test-ml-fast test-auth test-detection images ml-image ml-golden ml-bench openapi
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-test: test-ml ## Run every test suite
+test: test-ml test-auth test-detection ## Run every test suite
 
 ml-image: ## Build the ml-service runtime image
 	docker build --target runtime -t $(ML_IMAGE) $(ML_DIR)
@@ -24,6 +27,18 @@ test-ml-fast: ## ml-service: ruff + tests that need no model weights
 	docker build --target test -t $(ML_TEST_IMAGE) $(ML_DIR)
 	docker run --rm $(ML_TEST_IMAGE)
 
+test-auth: ## auth-service: Maven verify (JUnit + Testcontainers PostgreSQL)
+	docker build --target test -t myoscope-auth-service:test services/auth-service
+	$(JAVA_TEST_RUN) myoscope-auth-service:test
+
+test-detection: ## detection-service: Maven verify (Testcontainers PostgreSQL + SeaweedFS, ffmpeg)
+	docker build --target test -t myoscope-detection-service:test services/detection-service
+	$(JAVA_TEST_RUN) myoscope-detection-service:test
+
+images: ml-image ## Build all runtime images
+	docker build --target runtime -t myoscope-auth-service:dev services/auth-service
+	docker build --target runtime -t myoscope-detection-service:dev services/detection-service
+
 ml-golden: ## ml-service: re-record golden output (only for intended changes)
 	docker build --target test -t $(ML_TEST_IMAGE) $(ML_DIR)
 	docker run --rm --user "$$(id -u):$$(id -g)" -v $(ML_MODELS_VOL):/models:ro \
@@ -34,6 +49,14 @@ ml-bench: ## ml-service: CPU latency for 10 s and 60 s recordings
 	docker build --target test -t $(ML_TEST_IMAGE) $(ML_DIR)
 	docker run --rm -v $(ML_MODELS_VOL):/models:ro $(ML_TEST_IMAGE) python -I scripts/benchmark.py
 
-openapi: ## Export OpenAPI documents to docs/openapi/
+openapi: ## Export OpenAPI documents of all services to docs/openapi/
 	docker build --target test -t $(ML_TEST_IMAGE) $(ML_DIR)
 	docker run --rm $(ML_TEST_IMAGE) python -I scripts/export_openapi.py > docs/openapi/ml-service.json
+	mkdir -p $(SCRATCH)
+	for s in auth detection; do \
+	  docker build --target test -t myoscope-$$s-service:test services/$$s-service && \
+	  $(JAVA_TEST_RUN) -v $(SCRATCH):/out myoscope-$$s-service:test \
+	    sh -c 'mvn -B -q verify -Dtest="*Docs*,OpenApi*" -Dsurefire.failIfNoSpecifiedTests=false && cp target/openapi/*.json /out/' \
+	  || exit 1; \
+	done
+	cp $(SCRATCH)/auth-service.json $(SCRATCH)/detection-service.json docs/openapi/

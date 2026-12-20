@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: detection-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DETECTION_DB_URL:jdbc:postgresql://postgres:5432/detection_db}
+    username: ${DETECTION_DB_USER:detection_user}
+    password: ${DETECTION_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DETECTION_DB_POOL_SIZE:10}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: always
+  servlet:
+    multipart:
+      max-file-size: ${AUDIO_MAX_BYTES:20971520}
+      # file + small form fields
+      max-request-size: 21MB
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: 8080
+  forward-headers-strategy: native
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+    path: /api/v1/docs/openapi.json
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+    path: /api/v1/docs/ui
+  default-produces-media-type: application/json
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+  level:
+    root: ${LOG_LEVEL:INFO}
+
+myoscope:
+  jwt:
+    issuer: ${JWT_ISSUER:myoscope-auth}
+    audience: ${JWT_AUDIENCE:myoscope-api}
+    jwks-uri: ${JWT_JWKS_URI:http://auth-service:8080/api/v1/auth/.well-known/jwks.json}
+  auth:
+    base-url: ${AUTH_SERVICE_URL:http://auth-service:8080}
+  ml:
+    base-url: ${ML_SERVICE_URL:http://ml-service:8000}
+    connect-timeout: ${ML_CONNECT_TIMEOUT:2s}
+    read-timeout: ${ML_READ_TIMEOUT:120s}
+  storage:
+    endpoint: ${S3_ENDPOINT:http://seaweedfs:8333}
+    public-endpoint: ${S3_PUBLIC_ENDPOINT:http://localhost:8080}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    bucket: ${S3_BUCKET:myoscope-audio}
+    presign-ttl: ${AUDIO_URL_TTL:5m}
+  audio:
+    max-bytes: ${AUDIO_MAX_BYTES:20971520}
+    min-duration-sec: ${AUDIO_MIN_DURATION_SEC:3}
+    max-duration-sec: ${AUDIO_MAX_DURATION_SEC:120}
+    ffmpeg-timeout: ${FFMPEG_TIMEOUT:30s}
+  worker:
+    enabled: ${PREDICTION_WORKER_ENABLED:true}
+    poll-interval: ${PREDICTION_WORKER_POLL_INTERVAL:5s}
+    batch-size: ${PREDICTION_WORKER_BATCH_SIZE:4}
+    max-attempts: ${PREDICTION_MAX_ATTEMPTS:50}
+    base-backoff: ${PREDICTION_BASE_BACKOFF:15s}
+    max-backoff: ${PREDICTION_MAX_BACKOFF:10m}
+    stale-after: ${PREDICTION_STALE_AFTER:10m}

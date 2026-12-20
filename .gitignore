@@ -57,3 +57,6 @@ coverage/
 .vscode/
 .DS_Store
 *.swp
+
+# local build output (make openapi)
+.build/

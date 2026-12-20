@@ -1,0 +1,220 @@
+# Myoscope stack. Only the gateway publishes a port. Copy .env.example to .env first.
+#
+#   make up      # docker compose up -d --build
+#   make smoke   # end-to-end check through the gateway
+#
+# Networks:
+#   edge     gateway <-> frontend, auth-service, detection-service, seaweedfs (presigned audio)
+#   backend  services <-> postgres, ml-service, seaweedfs. The gateway is NOT attached, so it
+#            cannot reach ml-service or postgres even if misconfigured. Not "internal: true"
+#            because ml-service downloads its weights on first start.
+name: myoscope
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+
+services:
+  gateway:
+    <<: *hardening
+    build: ./services/gateway
+    image: myoscope-gateway:dev
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080"
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-myoscope-audio}
+      CORS_ALLOWED_ORIGIN_REGEX: ${CORS_ALLOWED_ORIGIN_REGEX:-}
+      GATEWAY_HSTS: ${GATEWAY_HSTS:-}
+    networks: [edge]
+    tmpfs: [/tmp]
+    depends_on:
+      frontend:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      detection-service:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  frontend:
+    <<: *hardening
+    build: ./services/frontend
+    image: myoscope-frontend:dev
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [edge]
+
+  auth-service:
+    <<: *hardening
+    build:
+      context: ./services/auth-service
+      target: runtime
+    image: myoscope-auth-service:dev
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      AUTH_DB_USER: ${AUTH_DB_USER:-auth_user}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
+      AUTH_DB_POOL_SIZE: ${AUTH_DB_POOL_SIZE:-10}
+      JWT_ISSUER: ${JWT_ISSUER:-myoscope-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-myoscope-api}
+      JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL:-15m}
+      JWT_REFRESH_TOKEN_TTL: ${JWT_REFRESH_TOKEN_TTL:-7d}
+      JWT_PRIVATE_KEY_PATH: ${JWT_PRIVATE_KEY_PATH:-/var/lib/myoscope-auth/keys/jwt-private.pem}
+      JWT_GENERATE_KEY_IF_MISSING: ${JWT_GENERATE_KEY_IF_MISSING:-true}
+      JWT_PREVIOUS_PUBLIC_KEY_PATHS: ${JWT_PREVIOUS_PUBLIC_KEY_PATHS:-}
+      REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-myoscope_refresh}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
+      LOGIN_MAX_FAILED_ATTEMPTS: ${LOGIN_MAX_FAILED_ATTEMPTS:-5}
+      LOGIN_LOCKOUT_DURATION: ${LOGIN_LOCKOUT_DURATION:-15m}
+      CONSENT_POLICY_VERSION: ${CONSENT_POLICY_VERSION:-2026-12-20}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-Administrator}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      LOG_FORMAT: ${LOG_FORMAT:-ecs}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - auth-keys:/var/lib/myoscope-auth/keys
+    networks: [edge, backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  detection-service:
+    <<: *hardening
+    build:
+      context: ./services/detection-service
+      target: runtime
+    image: myoscope-detection-service:dev
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      DETECTION_DB_URL: jdbc:postgresql://postgres:5432/detection_db
+      DETECTION_DB_USER: ${DETECTION_DB_USER:-detection_user}
+      DETECTION_DB_PASSWORD: ${DETECTION_DB_PASSWORD:?set DETECTION_DB_PASSWORD in .env}
+      DETECTION_DB_POOL_SIZE: ${DETECTION_DB_POOL_SIZE:-10}
+      JWT_ISSUER: ${JWT_ISSUER:-myoscope-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-myoscope-api}
+      JWT_JWKS_URI: http://auth-service:8080/api/v1/auth/.well-known/jwks.json
+      AUTH_SERVICE_URL: http://auth-service:8080
+      ML_SERVICE_URL: http://ml-service:8000
+      ML_CONNECT_TIMEOUT: ${ML_CONNECT_TIMEOUT:-2s}
+      ML_READ_TIMEOUT: ${ML_READ_TIMEOUT:-120s}
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8080}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-myoscope-audio}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      AUDIO_URL_TTL: ${AUDIO_URL_TTL:-5m}
+      AUDIO_MAX_BYTES: ${AUDIO_MAX_BYTES:-20971520}
+      AUDIO_MIN_DURATION_SEC: ${AUDIO_MIN_DURATION_SEC:-3}
+      AUDIO_MAX_DURATION_SEC: ${AUDIO_MAX_DURATION_SEC:-120}
+      FFMPEG_TIMEOUT: ${FFMPEG_TIMEOUT:-30s}
+      PREDICTION_WORKER_ENABLED: ${PREDICTION_WORKER_ENABLED:-true}
+      PREDICTION_WORKER_POLL_INTERVAL: ${PREDICTION_WORKER_POLL_INTERVAL:-5s}
+      PREDICTION_WORKER_BATCH_SIZE: ${PREDICTION_WORKER_BATCH_SIZE:-4}
+      PREDICTION_MAX_ATTEMPTS: ${PREDICTION_MAX_ATTEMPTS:-50}
+      PREDICTION_BASE_BACKOFF: ${PREDICTION_BASE_BACKOFF:-15s}
+      PREDICTION_MAX_BACKOFF: ${PREDICTION_MAX_BACKOFF:-10m}
+      PREDICTION_STALE_AFTER: ${PREDICTION_STALE_AFTER:-10m}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      LOG_FORMAT: ${LOG_FORMAT:-ecs}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [edge, backend]
+    # ml-service is deliberately not a dependency: uploads are accepted (status "pending")
+    # while the model is still loading or down, and predicted once it is ready.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  ml-service:
+    <<: *hardening
+    build:
+      context: ./services/ml-service
+      target: runtime
+    image: myoscope-ml-service:dev
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      ACTIVE_MODEL: ${ACTIVE_MODEL:-ast-heart-sounds-v1}
+      DEPLOYMENT_PURPOSE: ${DEPLOYMENT_PURPOSE:-research}
+      MODEL_DIR: /models
+      MODEL_AUTO_DOWNLOAD: ${MODEL_AUTO_DOWNLOAD:-true}
+      ML_MAX_CONCURRENCY: ${ML_MAX_CONCURRENCY:-1}
+      TORCH_NUM_THREADS: ${TORCH_NUM_THREADS:-0}
+      AUDIO_MAX_BYTES: ${AUDIO_MAX_BYTES:-20971520}
+      AUDIO_MIN_DURATION_SEC: ${AUDIO_MIN_DURATION_SEC:-3}
+      AUDIO_MAX_DURATION_SEC: ${AUDIO_MAX_DURATION_SEC:-120}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ml-models:/models
+    networks: [backend]
+
+  postgres:
+    image: postgres:16.16-alpine3.23
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      AUTH_DB_USER: ${AUTH_DB_USER:-auth_user}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
+      DETECTION_DB_USER: ${DETECTION_DB_USER:-detection_user}
+      DETECTION_DB_PASSWORD: ${DETECTION_DB_PASSWORD:?set DETECTION_DB_PASSWORD in .env}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    networks: [backend]
+    healthcheck:
+      # TCP, not the socket: during first-time init the temporary server only listens on the
+      # socket, so this stays unhealthy until the init scripts have created both databases.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["mini", "-dir=/data"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+    volumes:
+      - seaweedfs-data:/data
+    networks: [edge, backend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+networks:
+  edge: {}
+  backend: {}
+
+volumes:
+  pg-data: {}
+  seaweedfs-data: {}
+  auth-keys: {}
+  # Shared with `make test-ml`, so the 345 MB weights are downloaded only once.
+  ml-models:
+    name: myoscope_ml-models

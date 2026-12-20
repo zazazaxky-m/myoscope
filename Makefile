@@ -1,5 +1,5 @@
 # Myoscope — developer commands. Everything runs in Docker; no host Python/Java/Node needed.
-# up/down/logs/smoke arrive with docker-compose in phase 3.
+# Stack: make up / down / logs / smoke. First time: make env (creates .env with random secrets).
 
 ML_DIR          := services/ml-service
 ML_TEST_IMAGE   := myoscope-ml-service:test
@@ -9,10 +9,28 @@ SCRATCH         := $(CURDIR)/.build
 # Testcontainers in a container: host network + the Docker socket.
 JAVA_TEST_RUN   := docker run --rm --network host -v /var/run/docker.sock:/var/run/docker.sock
 
-.PHONY: help test test-ml test-ml-fast test-auth test-detection images ml-image ml-golden ml-bench openapi
+.PHONY: help env up down logs ps smoke test test-ml test-ml-fast test-auth test-detection images ml-image ml-golden ml-bench openapi
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
+
+env: ## Create .env from .env.example with random secrets (never overwrites)
+	scripts/init_env.sh
+
+up: env ## Build and start the whole stack (docker compose up -d --build)
+	docker compose up -d --build
+
+down: ## Stop the stack (volumes are kept)
+	docker compose down
+
+logs: ## Follow the logs of all services
+	docker compose logs -f --tail=100
+
+ps: ## Show service status and health
+	docker compose ps
+
+smoke: env ## End-to-end smoke test through the gateway (starts the stack if needed)
+	scripts/smoke_test.sh
 
 test: test-ml test-auth test-detection ## Run every test suite
 

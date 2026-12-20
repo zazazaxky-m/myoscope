@@ -1,5 +1,7 @@
 # Myoscope
 
+[![CI](https://github.com/zazazaxky-m/myoscope/actions/workflows/ci.yml/badge.svg)](https://github.com/zazazaxky-m/myoscope/actions/workflows/ci.yml)
+
 Server side of Myoscope, a digital-stethoscope heart-sound check: patients upload a recording,
 the server analyses it with AI, doctors listen, verify and annotate on a web dashboard.
 

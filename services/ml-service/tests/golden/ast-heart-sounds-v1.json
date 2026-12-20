@@ -1,0 +1,36 @@
+{
+  "fixture": "heart_like_4khz_12s.wav",
+  "model_name": "ast-heart-sounds-v1",
+  "model_version": "1.0.0",
+  "model_revision": "0c01accfde3dc2423b50cec89a9480e93c40c030",
+  "label": "normal",
+  "probabilities": {
+    "normal": 0.997121,
+    "abnormal": 0.001833,
+    "poor_quality": 0.001046
+  },
+  "windows": [
+    {
+      "index": 0,
+      "start_sec": 0.0,
+      "end_sec": 10.255,
+      "label": "normal",
+      "probabilities": {
+        "normal": 0.996171,
+        "abnormal": 0.002696,
+        "poor_quality": 0.001133
+      }
+    },
+    {
+      "index": 1,
+      "start_sec": 1.745,
+      "end_sec": 12.0,
+      "label": "normal",
+      "probabilities": {
+        "normal": 0.998071,
+        "abnormal": 0.00097,
+        "poor_quality": 0.000958
+      }
+    }
+  ]
+}

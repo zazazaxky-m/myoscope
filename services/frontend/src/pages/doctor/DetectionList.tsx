@@ -143,7 +143,13 @@ export function DetectionList({ mode }: { mode: Mode }) {
           <CardHeader title="Rekaman 14 hari terakhir" description="Jumlah per hari, menurut hasil AI." />
           <DailyBars
             days={days}
-            caption={recent.data.total > 100 ? "Dihitung dari 100 rekaman terbaru." : `Dihitung dari ${recent.data.total} rekaman.`}
+            caption={
+              recent.data.total === 0
+                ? "Belum ada rekaman."
+                : recent.data.total > 100
+                  ? "Dihitung dari 100 rekaman terbaru."
+                  : `Dihitung dari ${recent.data.total} rekaman.`
+            }
           />
         </Card>
       )}

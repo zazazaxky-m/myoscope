@@ -74,7 +74,13 @@ export function AdminHome() {
           ) : recent.isError ? (
             <Alert tone="error">{errorMessage(recent.error)}</Alert>
           ) : (
-            <DailyBars days={days} caption={recent.data.total > 100 ? "Dihitung dari 100 rekaman terbaru." : `Dihitung dari ${recent.data.total} rekaman.`} />
+            <DailyBars days={days} caption={
+              recent.data.total === 0
+                ? "Belum ada rekaman."
+                : recent.data.total > 100
+                  ? "Dihitung dari 100 rekaman terbaru."
+                  : `Dihitung dari ${recent.data.total} rekaman.`
+            } />
           )}
         </Card>
 

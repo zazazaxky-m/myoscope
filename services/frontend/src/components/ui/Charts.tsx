@@ -46,6 +46,7 @@ export function DailyBars({ days, caption }: { days: DayCount[]; caption: string
   const top = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
   const used = ORDER.filter((b) => days.some((d) => d.counts[b] > 0));
   const legend = used.length ? used : (["normal", "abnormal", "poor_quality"] as Bucket[]);
+  const empty = days.every((d) => d.total === 0);
   return (
     <figure className="m-0 flex flex-col gap-3">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-700" aria-hidden="true">
@@ -62,6 +63,11 @@ export function DailyBars({ days, caption }: { days: DayCount[]; caption: string
             <span className="tabular absolute -top-2 -left-0.5 -translate-x-full pr-2 text-xs text-ink-500">{Math.round(top * f)}</span>
           </div>
         ))}
+        {empty && (
+          <div className="absolute inset-0 grid place-items-center">
+            <span className="rounded-sm bg-surface-card px-3 py-1.5 text-[13px] font-semibold text-ink-700">Belum ada rekaman dalam 14 hari terakhir</span>
+          </div>
+        )}
         <div className="absolute inset-0 ml-1 flex items-end gap-[6%] px-[1%]">
           {days.map((d) => (
             <div key={d.date} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${dayLabel(d.date)}: ${d.total} rekaman`}>
@@ -82,7 +88,10 @@ export function DailyBars({ days, caption }: { days: DayCount[]; caption: string
         ))}
       </div>
       <figcaption className="text-[13px] text-ink-500">{caption}</figcaption>
-      <table className="sr-only">
+      {/* Visually hidden via a wrapper: browsers draw <caption> outside the table box, so
+          sr-only on the <table> itself would leave the caption on screen. */}
+      <div className="sr-only" data-testid="chart-table">
+      <table>
         <caption>{caption}</caption>
         <thead>
           <tr>
@@ -109,6 +118,7 @@ export function DailyBars({ days, caption }: { days: DayCount[]; caption: string
             ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }

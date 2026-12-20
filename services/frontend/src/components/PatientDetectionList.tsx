@@ -1,37 +1,37 @@
-import { AudioLines, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { formatDateTime, formatDuration } from "../lib/format";
+import { formatDate, formatDuration } from "../lib/format";
 import type { Detection } from "../lib/types";
 import { DetectionBadge, VerificationBadge } from "./ui/Badge";
 
-/** Patient's recordings as a list of rows (cards on phones). Status is icon + text, never colour alone. */
+function clock(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Patient's recordings as rows. Status is icon + text, never colour alone. */
 export function PatientDetectionList({ items }: { items: Detection[] }) {
   return (
-    <ul className="m-0 flex list-none flex-col p-0">
+    <ul className="m-0 list-none divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface-card p-0">
       {items.map((d) => (
-        <li key={d.id} className="border-b border-border-subtle last:border-b-0">
+        <li key={d.id}>
           <Link
             to={`/pasien/hasil/${d.id}`}
-            className="group -mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md px-3 py-3.5 text-ink-900 no-underline transition-colors hover:bg-white/80 hover:text-ink-900"
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 text-ink-900 no-underline hover:bg-surface-page hover:text-ink-900 max-sm:px-4 sm:grid-cols-[190px_minmax(0,1fr)_auto]"
           >
-            <span
-              aria-hidden="true"
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-linear-to-br from-primary-50 to-primary-100 text-primary-600 ring-1 ring-white max-sm:hidden"
-            >
-              <AudioLines className="size-5" strokeWidth={1.75} />
+            <span className="flex flex-col">
+              <span className="font-semibold">{formatDate(d.created_at)}</span>
+              <span className="tabular text-sm text-ink-500">
+                pukul {clock(d.created_at)}, {formatDuration(d.audio.duration_sec)}
+              </span>
             </span>
-            <span className="flex min-w-[160px] flex-1 flex-col">
-              <span className="font-semibold">{formatDateTime(d.created_at)}</span>
-              <span className="text-sm text-ink-500">{formatDuration(d.audio.duration_sec)}</span>
-            </span>
-            <span className="flex flex-wrap items-center gap-2">
+            <span className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:row-start-auto">
               <DetectionBadge detection={d} />
-              {d.verification.status === "verified" && <VerificationBadge verified />}
-              {d.verification.status !== "verified" && d.status === "completed" && <VerificationBadge verified={false} />}
+              {d.status === "completed" && <VerificationBadge verified={d.verification.status === "verified"} />}
             </span>
-            <span className="ml-auto inline-flex items-center gap-1 text-[15px] font-semibold text-primary-600">
-              Lihat hasil
-              <ChevronRight aria-hidden="true" className="size-[18px] transition-transform group-hover:translate-x-0.5" strokeWidth={1.75} />
+            <span className="col-start-2 row-start-1 inline-flex items-center gap-1 text-[15px] font-semibold text-primary-600 sm:col-start-auto sm:row-start-auto">
+              <span className="max-sm:sr-only">Lihat hasil</span>
+              <ChevronRight aria-hidden="true" className="size-5" strokeWidth={1.75} />
             </span>
           </Link>
         </li>

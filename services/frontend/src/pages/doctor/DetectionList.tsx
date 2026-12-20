@@ -1,9 +1,10 @@
-import { ChevronRight, CircleDashed, Clock, ShieldCheck, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, TriangleAlert, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { DetectionBadge, VerificationBadge } from "../../components/ui/Badge";
 import { Alert, EmptyState, Spinner } from "../../components/ui/Feedback";
 import { SelectField } from "../../components/ui/Field";
-import { PageHeader, Pagination, StatCard } from "../../components/ui/Layout";
+import { FilterChips } from "../../components/ui/FilterChips";
+import { PageHeader, Pagination, TABLE_WRAP } from "../../components/ui/Layout";
 import { useUser } from "../../lib/auth";
 import { errorMessage } from "../../lib/errors";
 import { ageFrom, formatDateTime, formatDuration, formatPercent } from "../../lib/format";
@@ -25,36 +26,13 @@ export function patientSummary(u: User | undefined): string {
   return parts.filter(Boolean).join(", ");
 }
 
-function Segmented({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const options = [
-    { v: "unverified", text: "Belum ditinjau" },
-    { v: "verified", text: "Sudah ditinjau" },
-    { v: "", text: "Semua" },
-  ];
-  return (
-    <div role="group" aria-label="Status verifikasi" className="inline-flex rounded-sm border border-border-control bg-white/80 p-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-3">
-      {options.map((o) => (
-        <button
-          key={o.v}
-          type="button"
-          aria-pressed={value === o.v}
-          onClick={() => onChange(o.v)}
-          className={`h-9 rounded-[4px] px-3.5 text-sm font-semibold whitespace-nowrap transition-colors max-sm:px-1.5 max-sm:text-[13px] ${
-            value === o.v ? "bg-primary-600 text-white" : "text-ink-700 hover:bg-primary-50"
-          }`}
-        >
-          {o.text}
-        </button>
-      ))}
-    </div>
-  );
+function confidence(d: Detection): string {
+  if (!d.prediction) return "";
+  const p = d.prediction.probabilities[d.prediction.label];
+  return p === undefined ? "" : formatPercent(p);
 }
 
-function confidence(d: Detection): string {
-  if (!d.prediction) return "—";
-  const p = d.prediction.probabilities[d.prediction.label];
-  return p === undefined ? "—" : formatPercent(p);
-}
+const TH = "border-b border-border-subtle bg-surface-page px-4 py-3 text-left font-semibold whitespace-nowrap text-ink-700";
 
 export function DetectionList({ mode }: { mode: Mode }) {
   const user = useUser();
@@ -96,96 +74,111 @@ export function DetectionList({ mode }: { mode: Mode }) {
   const title = mode === "queue" ? "Antrean tinjauan" : user.role === "admin" ? "Rekaman" : "Semua rekaman";
   const subtitle =
     mode === "queue"
-      ? "Rekaman yang belum ditinjau dokter, terbaru di atas. Hasil tidak normal ditandai oranye."
+      ? "Rekaman yang belum ditinjau dokter, yang terbaru di atas."
       : user.role === "admin"
-        ? "Semua rekaman pasien (hanya baca)."
-        : "Semua rekaman pasien, terbaru di atas.";
+        ? "Semua rekaman pasien. Admin hanya dapat membaca."
+        : "Semua rekaman pasien, yang terbaru di atas.";
+  const abnormalWaiting = abnormalOpen.data?.total ?? 0;
+  const showTriage = mode === "queue" && user.role === "doctor" && abnormalWaiting > 0 && label !== "abnormal";
 
   return (
     <>
       <PageHeader title={title} subtitle={subtitle} />
 
-      {stats.data && (
-        <section aria-label="Ringkasan" className="grid grid-cols-2 gap-4 max-sm:gap-3 xl:grid-cols-4">
-          <StatCard label="Belum ditinjau" value={stats.data.unverified} icon={<CircleDashed aria-hidden="true" className="size-4" strokeWidth={1.75} />} />
-          <StatCard
-            label="Tidak normal, belum ditinjau"
-            value={abnormalOpen.data?.total ?? "—"}
-            tone="text-abnormal-fg"
-            icon={<TriangleAlert aria-hidden="true" className="size-4" strokeWidth={1.75} />}
-          />
-          <StatCard label="Sudah ditinjau" value={stats.data.verified} icon={<ShieldCheck aria-hidden="true" className="size-4" strokeWidth={1.75} />} />
-          <StatCard label="Sedang dianalisis" value={stats.data.pending} icon={<Clock aria-hidden="true" className="size-4" strokeWidth={1.75} />} />
-        </section>
+      {showTriage && (
+        <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-sm border border-abnormal-border bg-abnormal-bg px-4 py-3 text-[15px] text-abnormal-fg">
+          <TriangleAlert aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
+          <span className="flex-1">
+            <strong className="tabular">{abnormalWaiting}</strong> rekaman dengan hasil AI tidak normal belum ditinjau.
+          </span>
+          <button
+            type="button"
+            onClick={() => update({ hasil: "abnormal", verifikasi: "" })}
+            className="h-9 rounded-sm border border-abnormal-fg/40 bg-surface-card px-3 text-sm font-semibold text-abnormal-fg hover:bg-white"
+          >
+            Tampilkan dulu
+          </button>
+        </div>
       )}
 
-      <section aria-label="Daftar rekaman" className="glass flex flex-col gap-4 rounded-md p-5 max-sm:p-3.5">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-col gap-1.5">
+      <section aria-label="Daftar rekaman" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex max-w-full min-w-0 flex-col gap-1.5">
             <span className="text-label text-ink-700" aria-hidden="true">
               Verifikasi
             </span>
-            <Segmented value={verification} onChange={(v) => update({ verifikasi: v === defaultVerification ? "" : v || "semua" })} />
+            <FilterChips
+              label="Status verifikasi"
+              value={verification}
+              onChange={(v) => update({ verifikasi: v === defaultVerification ? "" : v || "semua" })}
+              options={[
+                { value: "unverified", text: "Belum ditinjau", count: stats.data?.unverified },
+                { value: "verified", text: "Sudah ditinjau", count: stats.data?.verified },
+                { value: "", text: "Semua", count: stats.data?.total },
+              ]}
+            />
           </div>
-          <div className="w-[220px] max-sm:w-full">
-            <SelectField label="Hasil AI" value={label} onChange={(e) => update({ hasil: e.target.value })}>
-              <option value="">Semua hasil</option>
-              <option value="normal">Normal</option>
-              <option value="abnormal">Tidak normal</option>
-              <option value="poor_quality">Rekaman kurang jelas</option>
-            </SelectField>
-          </div>
-          <div className="w-[200px] max-sm:w-full">
-            <SelectField label="Status analisis" value={status} onChange={(e) => update({ status: e.target.value })}>
-              <option value="">Semua status</option>
-              <option value="completed">Selesai</option>
-              <option value="pending">Sedang dianalisis</option>
-              <option value="failed">Tidak bisa dianalisis</option>
-            </SelectField>
-          </div>
-          {patientId && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-label text-ink-700">Pasien</span>
-              <span className="inline-flex h-11 items-center gap-2 rounded-full border border-border-control bg-primary-50 pr-1.5 pl-3.5 text-[15px] font-semibold">
-                {selectedPatient.data?.full_name ?? "Memuat…"}
-                <button
-                  type="button"
-                  onClick={() => update({ pasien: "" })}
-                  aria-label="Hapus filter pasien"
-                  className="grid size-8 place-items-center rounded-full hover:bg-primary-100"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              </span>
+          <div className="flex flex-wrap items-end gap-3 max-sm:w-full">
+            <div className="w-[200px] max-sm:flex-1">
+              <SelectField label="Hasil AI" value={label} onChange={(e) => update({ hasil: e.target.value })}>
+                <option value="">Semua hasil</option>
+                <option value="normal">Normal</option>
+                <option value="abnormal">Tidak normal</option>
+                <option value="poor_quality">Rekaman kurang jelas</option>
+              </SelectField>
             </div>
-          )}
+            <div className="w-[190px] max-sm:flex-1">
+              <SelectField label="Analisis" value={status} onChange={(e) => update({ status: e.target.value })}>
+                <option value="">Semua</option>
+                <option value="completed">Selesai</option>
+                <option value="pending">Sedang dianalisis</option>
+                <option value="failed">Tidak bisa dianalisis</option>
+              </SelectField>
+            </div>
+          </div>
         </div>
+
+        {patientId && (
+          <p className="m-0 flex flex-wrap items-center gap-2 text-[15px]">
+            Hanya rekaman milik
+            <span className="inline-flex h-9 items-center gap-1 rounded-full border border-border-control bg-primary-50 pr-1 pl-3.5 font-semibold">
+              {selectedPatient.data?.full_name ?? "pasien ini"}
+              <button
+                type="button"
+                onClick={() => update({ pasien: "" })}
+                aria-label="Hapus filter pasien"
+                className="grid size-7 place-items-center rounded-full hover:bg-primary-100"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            </span>
+          </p>
+        )}
 
         {list.isPending ? (
           <Spinner />
         ) : list.isError ? (
           <Alert tone="error">{errorMessage(list.error)}</Alert>
         ) : list.data.items.length === 0 ? (
-          <EmptyState title={mode === "queue" && verification === "unverified" ? "Semua rekaman sudah ditinjau" : "Tidak ada rekaman"}>
-            {mode === "queue" && verification === "unverified" ? "Rekaman baru akan muncul di sini." : "Ubah filter untuk melihat rekaman lain."}
-          </EmptyState>
+          <div className="rounded-md border border-dashed border-border-control">
+            <EmptyState title={mode === "queue" && verification === "unverified" ? "Semua rekaman sudah ditinjau" : "Tidak ada rekaman"}>
+              {mode === "queue" && verification === "unverified" ? "Rekaman baru akan muncul di sini." : "Ubah filter untuk melihat rekaman lain."}
+            </EmptyState>
+          </div>
         ) : (
           <>
-            {/* Phones: one card per recording */}
-            <ul className="m-0 flex list-none flex-col gap-2 p-0 md:hidden">
+            {/* Phones: one row per recording */}
+            <ul className="m-0 list-none divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface-card p-0 md:hidden">
               {list.data.items.map((d) => {
                 const p = names.data?.get(d.patient_id);
                 return (
                   <li key={d.id}>
-                    <Link
-                      to={`${base}/rekaman/${d.id}`}
-                      className="flex flex-col gap-2 rounded-md border border-glass-border bg-white/70 p-3.5 text-ink-900 no-underline hover:bg-white hover:text-ink-900"
-                    >
+                    <Link to={`${base}/rekaman/${d.id}`} className="flex flex-col gap-2 px-4 py-3.5 text-ink-900 no-underline hover:bg-surface-page hover:text-ink-900">
                       <span className="flex items-start justify-between gap-2">
                         <span className="min-w-0">
                           <span className="block truncate font-bold">{p?.full_name ?? (names.isPending ? "Memuat…" : "Pasien")}</span>
                           <span className="tabular text-[13px] text-ink-500">
-                            {formatDateTime(d.created_at)} · {formatDuration(d.audio.duration_sec)}
+                            {formatDateTime(d.created_at)}, {formatDuration(d.audio.duration_sec)}
                           </span>
                         </span>
                         <ChevronRight aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-600" strokeWidth={1.75} />
@@ -200,27 +193,27 @@ export function DetectionList({ mode }: { mode: Mode }) {
                 );
               })}
             </ul>
-            <div className="relative overflow-x-auto rounded-md border border-glass-border bg-white/55 max-md:hidden">
+            <div className={`${TABLE_WRAP} max-md:hidden`}>
               <table className="w-full min-w-[720px] border-collapse text-sm">
                 <caption className="sr-only">{title}</caption>
                 <thead>
-                  <tr className="bg-surface-page/70 text-left text-ink-700">
-                    <th scope="col" className="border-b border-border-subtle px-4 py-3 font-semibold whitespace-nowrap">
+                  <tr>
+                    <th scope="col" className={TH}>
                       Pasien
                     </th>
-                    <th scope="col" className="border-b border-border-subtle px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className={TH}>
                       Diunggah
                     </th>
-                    <th scope="col" className="border-b border-border-subtle px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className={TH}>
                       Durasi
                     </th>
-                    <th scope="col" className="border-b border-border-subtle px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className={TH}>
                       Hasil AI
                     </th>
-                    <th scope="col" className="border-b border-border-subtle px-4 py-3 font-semibold whitespace-nowrap">
+                    <th scope="col" className={TH}>
                       Verifikasi
                     </th>
-                    <th scope="col" className="border-b border-border-subtle px-4 py-3 text-right font-semibold whitespace-nowrap">
+                    <th scope="col" className={`${TH} text-right`}>
                       <span className="sr-only">Aksi</span>
                     </th>
                   </tr>
@@ -228,14 +221,17 @@ export function DetectionList({ mode }: { mode: Mode }) {
                 <tbody>
                   {list.data.items.map((d) => {
                     const p = names.data?.get(d.patient_id);
+                    const abnormal = d.prediction?.label === "abnormal" && d.verification.status !== "verified";
                     return (
-                      <tr key={d.id} className="border-b border-border-subtle last:border-b-0 hover:bg-primary-50/70 transition-colors">
+                      <tr
+                        key={d.id}
+                        className={`border-b border-border-subtle last:border-b-0 hover:bg-surface-page ${
+                          abnormal ? "shadow-[inset_3px_0_0_var(--color-abnormal-bar)]" : ""
+                        }`}
+                      >
                         <td className="px-4 py-3">
-                          <span className="block font-bold">{p?.full_name ?? (names.isPending ? "Memuat…" : "Pasien")}</span>
-                          <span className="text-[13px] text-ink-500">
-                            <span className="font-mono">{d.patient_id.slice(0, 8)}</span>
-                            {p && patientSummary(p) ? ` · ${patientSummary(p)}` : ""}
-                          </span>
+                          <span className="block font-bold whitespace-nowrap">{p?.full_name ?? (names.isPending ? "Memuat…" : "Pasien")}</span>
+                          {p && patientSummary(p) && <span className="text-[13px] text-ink-500">{patientSummary(p)}</span>}
                         </td>
                         <td className="tabular px-4 py-3 whitespace-nowrap">{formatDateTime(d.created_at)}</td>
                         <td className="tabular px-4 py-3 whitespace-nowrap">{formatDuration(d.audio.duration_sec)}</td>

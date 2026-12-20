@@ -36,7 +36,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) =
   return (
     <div
       role="status"
-      className="pointer-events-auto flex w-[360px] max-w-full animate-fade-up items-start gap-3 rounded-md border border-white/10 bg-ink-900/90 px-4 py-3.5 text-[15px] leading-[22px] text-white shadow-dialog backdrop-blur-md reduced-transparency:bg-ink-900"
+      className="pointer-events-auto flex w-[360px] max-w-full items-start gap-3 rounded-md border border-white/10 bg-ink-900/90 px-4 py-3.5 text-[15px] leading-[22px] text-white shadow-dialog backdrop-blur-md reduced-transparency:bg-ink-900"
     >
       <CircleCheck aria-hidden="true" className="mt-px size-5 shrink-0 text-aqua-300" strokeWidth={1.75} />
       <span className="flex-1">{item.text}</span>

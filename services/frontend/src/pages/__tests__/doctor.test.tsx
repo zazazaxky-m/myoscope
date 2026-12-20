@@ -30,14 +30,16 @@ describe("doctor queue", () => {
     expect(within(row).getByText("Tidak normal")).toBeInTheDocument();
     expect(within(row).getByText("91%")).toBeInTheDocument();
     expect(within(row).getByText("Belum ditinjau")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Belum ditinjau" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Belum ditinjau, 5 rekaman" })).toHaveAttribute("aria-pressed", "true");
+    // An abnormal result is waiting: the queue offers to show those first.
+    expect(screen.getByRole("status")).toHaveTextContent("1 rekaman dengan hasil AI tidak normal belum ditinjau.");
     expect(calls.some((c) => c.url.startsWith("/api/v1/detections?") && c.url.includes("verification_status=unverified"))).toBe(true);
     await expectNoAxeViolations(container);
 
     // Phones get the same rows as cards.
     const cards = screen.getAllByRole("link", { name: /Budi Santoso/ });
     expect(cards[0]).toHaveTextContent("Tidak normal");
-    await userEvent.click(screen.getByRole("button", { name: "Semua" }));
+    await userEvent.click(screen.getByRole("button", { name: "Semua, 7 rekaman" }));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/v1/detections?limit=20&offset=0")).toBe(true));
   });
 });

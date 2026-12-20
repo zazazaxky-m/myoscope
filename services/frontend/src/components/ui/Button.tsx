@@ -5,23 +5,18 @@ import { Link } from "react-router";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "light";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  // Soft top highlight and a brand glow on hover; the fill stays primary-600/700 so white text keeps 6.6:1.
-  primary:
-    "bg-linear-to-b from-primary-600 to-primary-700 text-white border-primary-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] " +
-    "hover:text-white hover:shadow-glow enabled:active:translate-y-px",
-  secondary:
-    "bg-white/80 text-primary-700 border-border-control shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-sm " +
-    "hover:bg-primary-50 hover:text-primary-700 enabled:active:translate-y-px",
-  ghost: "bg-transparent text-primary-700 border-transparent hover:bg-primary-50/80 hover:text-primary-700",
-  danger: "bg-danger-600 text-white border-danger-600 hover:text-white hover:brightness-95 enabled:active:translate-y-px",
+  primary: "bg-primary-600 text-white border-primary-600 hover:bg-primary-700 hover:border-primary-700 hover:text-white",
+  secondary: "bg-surface-card text-primary-700 border-border-control hover:bg-primary-50 hover:text-primary-700",
+  ghost: "bg-transparent text-primary-700 border-transparent hover:bg-primary-50 hover:text-primary-700",
+  danger: "bg-danger-600 text-white border-danger-600 hover:text-white hover:brightness-95",
   "danger-ghost": "bg-transparent text-danger-600 border-transparent hover:bg-danger-50 hover:text-danger-600",
-  light: "bg-white text-primary-700 border-white hover:bg-primary-50 hover:text-primary-700 hover:shadow-glow",
+  light: "bg-white text-primary-700 border-white hover:bg-primary-50 hover:text-primary-700",
 };
 
 export function buttonClass(variant: ButtonVariant = "primary", size: "md" | "sm" = "md", full = false, iconOnly = false): string {
   return [
     "inline-flex items-center justify-center gap-2 rounded-sm border font-semibold no-underline whitespace-nowrap",
-    "transition-[background-color,box-shadow,transform,color] duration-150 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+    "transition-colors duration-150 enabled:active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
     size === "md" ? "h-11 text-[15px] leading-5" : "h-9 text-sm leading-5",
     iconOnly ? (size === "md" ? "w-11" : "w-9") : size === "md" ? "px-[18px]" : "px-3",
     full ? "w-full" : "",
@@ -88,7 +83,7 @@ export function LinkButton({ variant = "primary", size = "md", icon: Icon, trail
     <Link to={to} className={`group ${buttonClass(variant, size, full, iconOnly)} ${className ?? ""}`} aria-label={label}>
       {Icon && <Icon aria-hidden="true" className={iconCls} strokeWidth={1.75} />}
       {children}
-      {Trailing && <Trailing aria-hidden="true" className={`${iconCls} transition-transform group-hover:translate-x-0.5`} strokeWidth={1.75} />}
+      {Trailing && <Trailing aria-hidden="true" className={iconCls} strokeWidth={1.75} />}
     </Link>
   );
 }

@@ -5,7 +5,7 @@ import { SkipLink } from "../components/layout/SkipLink";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { TextField } from "../components/ui/Field";
-import { HeartTrace } from "../components/ui/Layout";
+import { PcgIllustration } from "../components/ui/Trace";
 import { homePathFor, useAuth } from "../lib/auth";
 import { errorMessage } from "../lib/errors";
 import type { Role } from "../lib/types";
@@ -19,46 +19,33 @@ export function safeNext(next: string | null, role: Role): string {
 
 export function AuthShell({ children, title, subtitle }: { children: ReactNode; title: string; subtitle: string }) {
   return (
-    <div className="aurora grid min-h-dvh lg:grid-cols-[minmax(380px,5fr)_7fr]">
+    <div className="grid min-h-dvh lg:grid-cols-[minmax(400px,5fr)_7fr]">
       <SkipLink />
-      <aside className="relative isolate m-3 flex flex-col justify-between gap-10 overflow-hidden rounded-lg bg-primary-700 p-10 text-white max-lg:hidden">
-        <div aria-hidden="true" className="dot-grid-light absolute inset-0 -z-10" />
-        <div aria-hidden="true" className="absolute -top-32 -left-24 -z-10 size-96 rounded-full bg-aqua-300/30 blur-3xl" />
-        <div aria-hidden="true" className="absolute -right-24 -bottom-24 -z-10 size-96 rounded-full bg-primary-600/80 blur-3xl" />
+      <aside className="chart-grid-dark flex flex-col justify-between gap-10 bg-primary-700 px-10 py-9 text-white max-lg:hidden">
         <Logo light />
-        <div className="flex flex-col gap-5">
-          <HeartTrace animated className="h-[60px] w-full max-w-[360px] text-aqua-300" />
-          <p className="m-0 text-h2">Setiap hasil AI ditinjau oleh dokter.</p>
-          <p className="m-0 text-primary-100">Pasien mengunggah rekaman, AI memberi hasil awal, dokter mendengarkan dan memverifikasi.</p>
-          <ol className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
-            {["Rekam dengan stetoskop digital", "AI menganalisis dalam hitungan detik", "Dokter memverifikasi dan memberi catatan"].map((t, i) => (
-              <li key={t} className="flex items-center gap-3 rounded-md border border-white/15 bg-white/10 px-4 py-3 text-[15px] backdrop-blur-md">
-                <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-white/15 text-sm font-bold">{i + 1}</span>
-                {t}
-              </li>
-            ))}
-          </ol>
+        <div className="flex flex-col gap-6">
+          <PcgIllustration draw cycles={2} className="h-24 w-full text-aqua-300" />
+          <p className="m-0 max-w-[420px] text-[28px] leading-9 font-bold tracking-[-0.015em]">Setiap hasil AI ditinjau oleh dokter.</p>
+          <p className="m-0 max-w-[420px] text-primary-100">
+            Pasien mengunggah rekaman, AI memberi hasil awal, dan dokter mendengarkan rekamannya sebelum menulis catatan.
+          </p>
         </div>
-        <p className="m-0 text-sm text-primary-100">
+        <p className="m-0 text-sm">
           <Link to="/privasi" className="text-white hover:text-primary-100">
             Kebijakan privasi
           </Link>
         </p>
       </aside>
-      <main id="konten" tabIndex={-1} className="flex flex-col px-6 py-6 outline-none max-sm:px-3">
+      <main id="konten" tabIndex={-1} className="flex flex-col px-6 py-6 outline-none max-sm:px-4">
         <div className="lg:hidden">
-          <div className="glass inline-flex rounded-full py-2 pr-4 pl-3">
-            <Logo />
-          </div>
+          <Logo />
         </div>
-        <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col justify-center py-8">
-          <div className="glass-strong flex animate-fade-up flex-col gap-6 rounded-lg p-8 max-sm:p-5">
-            <div className="flex flex-col gap-1">
-              <h1 className="m-0 text-h1 max-sm:text-[26px] max-sm:leading-[34px]">{title}</h1>
-              <p className="m-0 text-ink-700">{subtitle}</p>
-            </div>
-            {children}
+        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center gap-7 py-10">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="m-0 text-h1 tracking-[-0.02em] max-sm:text-[26px] max-sm:leading-[34px]">{title}</h1>
+            <p className="m-0 text-ink-700">{subtitle}</p>
           </div>
+          {children}
         </div>
       </main>
     </div>

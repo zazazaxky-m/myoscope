@@ -1,9 +1,10 @@
+import { Upload } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { PatientDetectionList } from "../../components/PatientDetectionList";
 import { LinkButton } from "../../components/ui/Button";
 import { Alert, Disclaimer, EmptyState, Spinner } from "../../components/ui/Feedback";
-import { SelectField } from "../../components/ui/Field";
-import { Card, PageHeader, Pagination } from "../../components/ui/Layout";
+import { FilterChips } from "../../components/ui/FilterChips";
+import { PageHeader, Pagination } from "../../components/ui/Layout";
 import { errorMessage } from "../../lib/errors";
 import { useDetections } from "../../lib/queries";
 
@@ -26,31 +27,44 @@ export function PatientHistory() {
 
   return (
     <>
-      <PageHeader title="Riwayat rekaman" subtitle="Semua rekaman Anda, terbaru di atas." actions={<LinkButton to="/pasien">Unggah rekaman</LinkButton>} />
-      <Card>
-        <div className="mb-2 max-w-[280px]">
-          <SelectField label="Hasil AI" value={label} onChange={(e) => update({ hasil: e.target.value, dari: "" })}>
-            <option value="">Semua hasil</option>
-            <option value="normal">Normal</option>
-            <option value="abnormal">Tidak normal</option>
-            <option value="poor_quality">Rekaman kurang jelas</option>
-          </SelectField>
-        </div>
+      <PageHeader
+        title="Riwayat"
+        subtitle="Semua rekaman Anda, yang terbaru di atas."
+        actions={
+          <LinkButton to="/pasien" icon={Upload} variant="secondary">
+            Unggah rekaman
+          </LinkButton>
+        }
+      />
+      <section aria-label="Daftar rekaman" className="flex flex-col gap-4">
+        <FilterChips
+          label="Hasil AI"
+          value={label}
+          onChange={(v) => update({ hasil: v, dari: "" })}
+          options={[
+            { value: "", text: "Semua" },
+            { value: "normal", text: "Normal" },
+            { value: "abnormal", text: "Tidak normal" },
+            { value: "poor_quality", text: "Rekaman kurang jelas" },
+          ]}
+        />
         {list.isPending ? (
           <Spinner />
         ) : list.isError ? (
           <Alert tone="error">{errorMessage(list.error)}</Alert>
         ) : list.data.items.length === 0 ? (
-          <EmptyState title={label ? "Tidak ada rekaman dengan hasil ini" : "Belum ada rekaman"} />
+          <div className="rounded-md border border-dashed border-border-control">
+            <EmptyState title={label ? "Tidak ada rekaman dengan hasil ini" : "Belum ada rekaman"}>
+              {label ? "Pilih filter lain untuk melihat rekaman Anda." : "Unggah rekaman dari halaman Beranda."}
+            </EmptyState>
+          </div>
         ) : (
           <>
             <PatientDetectionList items={list.data.items} />
-            <div className="mt-4">
-              <Pagination total={list.data.total} limit={LIMIT} offset={offset} onChange={(o) => update({ dari: o ? String(o) : "" })} />
-            </div>
+            <Pagination total={list.data.total} limit={LIMIT} offset={offset} onChange={(o) => update({ dari: o ? String(o) : "" })} />
           </>
         )}
-      </Card>
+      </section>
       <Disclaimer />
     </>
   );

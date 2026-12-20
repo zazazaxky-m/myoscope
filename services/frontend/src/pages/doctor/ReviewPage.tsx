@@ -7,7 +7,7 @@ import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Alert, Disclaimer, EmptyState, Spinner } from "../../components/ui/Feedback";
 import { TextareaField } from "../../components/ui/Field";
-import { Avatar, Card } from "../../components/ui/Layout";
+import { Avatar, Card, Meta, SectionHeader } from "../../components/ui/Layout";
 import { ProbabilityBars } from "../../components/ui/ProbabilityBars";
 import { useToast } from "../../components/ui/Toast";
 import { ApiError } from "../../lib/api";
@@ -20,48 +20,30 @@ import type { Detection, Prediction, User } from "../../lib/types";
 
 const TRIGGER: Record<string, string> = { upload: "unggahan", retry: "unggahan (dicoba ulang)", repredict: "analisis ulang" };
 
-function PatientCard({ d, patient }: { d: Detection; patient: User | undefined }) {
+function RecordingHeader({ d, patient }: { d: Detection; patient: User | undefined }) {
   const age = ageFrom(patient?.patient?.date_of_birth);
   const sex = patient?.patient?.sex === "male" ? "Laki-laki" : patient?.patient?.sex === "female" ? "Perempuan" : null;
+  const about = [sex, age !== null ? `${age} tahun` : null].filter(Boolean).join(", ");
   return (
-    <Card className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+    <header className="flex flex-col gap-5">
+      <div className="flex items-center gap-4">
         <Avatar text={initials(patient?.full_name ?? "?")} size="lg" />
         <div className="min-w-0">
-          <h2 className="m-0 truncate text-xl leading-7 font-bold">{patient?.full_name ?? "Pasien"}</h2>
-          <p className="m-0 text-sm text-ink-500">
-            <span className="font-mono">{d.patient_id.slice(0, 8)}</span>
-            {sex ? ` · ${sex}` : ""}
-            {age !== null ? ` · ${age} tahun` : ""}
-          </p>
+          <h1 className="m-0 truncate text-h1 tracking-[-0.02em] max-sm:text-[24px] max-sm:leading-8">{patient?.full_name ?? "Pasien"}</h1>
+          {about && <p className="m-0 text-ink-700">{about}</p>}
         </div>
       </div>
-      <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-6 gap-y-3 text-[15px]">
-        <div>
-          <dt className="text-sm text-ink-500">Direkam</dt>
-          <dd className="m-0">{formatDateTime(d.created_at)}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-ink-500">Durasi</dt>
-          <dd className="m-0">{formatDuration(d.audio.duration_sec)}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-ink-500">File</dt>
-          <dd className="m-0">
-            {d.audio.container.toUpperCase()} · {(d.audio.sample_rate_hz / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kHz ·{" "}
-            {d.audio.channels === 1 ? "mono" : `${d.audio.channels} kanal`}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm text-ink-500">Titik</dt>
-          <dd className="m-0">{d.auscultation_site ? (SITE_TEXT[d.auscultation_site] ?? d.auscultation_site) : "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-ink-500">Diunggah oleh</dt>
-          <dd className="m-0">{d.uploaded_by_role === "doctor" ? "Dokter" : "Pasien"}</dd>
-        </div>
+      <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-x-6 gap-y-3 border-y border-border-subtle py-4">
+        <Meta label="Direkam">{formatDateTime(d.created_at)}</Meta>
+        <Meta label="Durasi">{formatDuration(d.audio.duration_sec)}</Meta>
+        <Meta label="Titik perekaman">{d.auscultation_site ? (SITE_TEXT[d.auscultation_site] ?? d.auscultation_site) : "Tidak diisi"}</Meta>
+        <Meta label="File">
+          {d.audio.container.toUpperCase()}, {(d.audio.sample_rate_hz / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kHz,{" "}
+          {d.audio.channels === 1 ? "mono" : `${d.audio.channels} kanal`}
+        </Meta>
+        <Meta label="Diunggah oleh">{d.uploaded_by_role === "doctor" ? "Dokter" : "Pasien"}</Meta>
       </dl>
-    </Card>
+    </header>
   );
 }
 
@@ -135,15 +117,15 @@ function AiResult({ d, readOnly }: { d: Detection; readOnly: boolean }) {
   };
 
   return (
-    <Card className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="m-0 text-h3">Hasil AI</h3>
+    <section aria-labelledby="hasil-ai" className="flex flex-col gap-3">
+      <SectionHeader id="hasil-ai" title="Hasil AI">
         {!readOnly && (
           <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => setConfirm(true)} disabled={running || d.status === "pending"}>
             Analisis ulang
           </Button>
         )}
-      </div>
+      </SectionHeader>
+      <Card className="flex flex-col gap-5">
       {running && (
         <Alert tone="pending">
           {d.prediction_job?.trigger === "repredict" ? "Analisis ulang sedang berjalan." : "AI sedang menganalisis rekaman."} Halaman ini diperbarui
@@ -152,24 +134,25 @@ function AiResult({ d, readOnly }: { d: Detection; readOnly: boolean }) {
       )}
       {p ? (
         <>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
             <ResultBadge label={p.label} large />
-            <span className="tabular text-data-lg">{formatPercent(p.probabilities[p.label] ?? 0, 2)}</span>
+            <span className="tabular text-[40px] leading-[44px] font-bold tracking-[-0.02em]">{formatPercent(p.probabilities[p.label] ?? 0, 2)}</span>
+            <span className="text-sm text-ink-500">keyakinan AI untuk hasil ini</span>
           </div>
           <ProbabilityBars probabilities={p.probabilities} decimals={2} />
           <WindowTable p={p} />
-          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-500">
-            <span>
-              Model <span className="font-mono text-mono-sm text-ink-700">{p.model_name}</span> · v
-              <span className="font-mono text-mono-sm text-ink-700">{p.model_version}</span>
-            </span>
+          <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-6 gap-y-3 border-t border-border-subtle pt-4">
+            <Meta label="Model">{p.model_name}</Meta>
+            <Meta label="Versi">{p.model_version}</Meta>
             {p.model_revision && (
-              <span>
-                Revisi <span className="font-mono text-mono-sm text-ink-700">{p.model_revision.slice(0, 7)}</span>
-              </span>
+              <Meta label="Revisi">
+                <span className="font-mono text-mono-sm" title={p.model_revision}>
+                  {p.model_revision.slice(0, 7)}
+                </span>
+              </Meta>
             )}
-            <span>Inferensi {(p.inference_ms / 1000).toFixed(2).replace(".", ",")} s</span>
-          </p>
+            <Meta label="Waktu inferensi">{(p.inference_ms / 1000).toFixed(2).replace(".", ",")} detik</Meta>
+          </dl>
         </>
       ) : d.status === "failed" ? (
         <Alert tone="error" title="Rekaman tidak bisa dianalisis">
@@ -178,7 +161,8 @@ function AiResult({ d, readOnly }: { d: Detection; readOnly: boolean }) {
       ) : (
         <DetectionBadge detection={d} />
       )}
-      <Disclaimer compact />
+        <Disclaimer compact />
+      </Card>
 
       <Dialog
         open={confirm}
@@ -205,7 +189,7 @@ function AiResult({ d, readOnly }: { d: Detection; readOnly: boolean }) {
           </div>
         )}
       </Dialog>
-    </Card>
+    </section>
   );
 }
 
@@ -213,7 +197,7 @@ function PredictionHistory({ d }: { d: Detection }) {
   const history = usePredictions(d.id, d.prediction?.id);
   return (
     <Card className="flex flex-col gap-3">
-      <h3 className="m-0 text-h3">Riwayat hasil AI</h3>
+      <h2 className="m-0 text-h3">Riwayat hasil AI</h2>
       {history.isPending ? (
         <Spinner />
       ) : history.isError ? (
@@ -228,8 +212,8 @@ function PredictionHistory({ d }: { d: Detection }) {
               <ResultBadge label={p.label} />
               <span className="tabular text-sm font-semibold text-ink-700">{formatPercent(p.probabilities[p.label] ?? 0, 2)}</span>
               <span className="text-sm text-ink-500">
-                {TRIGGER[p.trigger] ?? p.trigger} · <span className="font-mono text-mono-sm">{p.model_name} v{p.model_version}</span>
-                {i === 0 ? " · terbaru" : ""}
+                {TRIGGER[p.trigger] ?? p.trigger}, {p.model_name} versi {p.model_version}
+                {i === 0 ? " (terbaru)" : ""}
               </span>
             </li>
           ))}
@@ -261,7 +245,7 @@ function VerificationHistory({ d }: { d: Detection }) {
                 {v.doctor_label && <ResultBadge label={v.doctor_label} />}
               </span>
               <span className="text-sm text-ink-500">
-                {formatDateTime(v.verified_at)} · oleh{" "}
+                {formatDateTime(v.verified_at)}, oleh{" "}
                 {v.verified_by === me.id ? "Anda" : <span className="font-mono text-mono-sm">dokter {v.verified_by?.slice(0, 8) ?? "—"}</span>}
               </span>
             </li>
@@ -437,31 +421,37 @@ export function ReviewPage() {
           </li>
         </ol>
       </nav>
-      <h1 className="sr-only">Tinjau rekaman</h1>
-
-      <div className="flex flex-wrap items-start gap-6 max-sm:gap-4">
-        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 max-sm:gap-4">
-          <PatientCard d={d} patient={patient.data} />
-          <Card className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="m-0 text-h3">Rekaman</h3>
-              <p className="m-0 text-sm text-ink-500">Spasi: putar/jeda · ← →: 5 detik</p>
-            </div>
+      <div className="flex flex-wrap items-start gap-x-10 gap-y-8">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-8 max-sm:gap-6">
+          <RecordingHeader d={d} patient={patient.data} />
+          {!readOnly && (
+            <a href="#verifikasi" className="-mt-4 self-start text-[15px] lg:hidden">
+              Ke formulir verifikasi
+            </a>
+          )}
+          <section aria-labelledby="rekaman" className="flex flex-col gap-3">
+            <SectionHeader id="rekaman" title="Rekaman">
+              <p className="m-0 text-sm text-ink-500 max-md:hidden">Spasi memutar atau menjeda; panah kiri dan kanan melompat 5 detik.</p>
+            </SectionHeader>
+            <Card padding="p-5 max-sm:p-3">
             <AudioPlayer
               url={d.audio_url}
               sourceKey={d.id}
               durationHint={d.audio.duration_sec}
               windows={d.prediction?.windows}
               onRefreshUrl={() => detection.refetch()}
-            />
-          </Card>
+              />
+            </Card>
+          </section>
           <AiResult d={d} readOnly={readOnly} />
           <PredictionHistory d={d} />
         </div>
-        <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-6 max-sm:gap-4 lg:sticky lg:top-6">
-          <Card className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-4 lg:sticky lg:top-6">
+          <Card className="flex scroll-mt-20 flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="m-0 text-h2">Verifikasi</h2>
+              <h2 id="verifikasi" tabIndex={-1} className="m-0 scroll-mt-20 text-h2 outline-none">
+                Verifikasi
+              </h2>
               <VerificationBadge verified={d.verification.status === "verified"} short />
             </div>
             {readOnly ? (
@@ -473,10 +463,7 @@ export function ReviewPage() {
               <VerificationHistory d={d} />
             </div>
           </Card>
-          <Card className="flex flex-col gap-1" padding="p-5">
-            <h3 className="m-0 text-h3">Akses tercatat</h3>
-            <p className="m-0 text-[15px] text-ink-700">Setiap kali rekaman ini dibuka atau diubah, tercatat di log audit.</p>
-          </Card>
+          <p className="m-0 px-1 text-sm text-ink-500">Setiap kali rekaman ini dibuka atau diubah, aksesnya tercatat di log audit.</p>
         </div>
       </div>
     </>

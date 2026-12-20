@@ -103,7 +103,7 @@ describe("logout", () => {
       ({ url }) => (url.pathname === "/api/v1/detections" ? { items: [], total: 0, limit: 20, offset: 0 } : undefined),
     ]);
     const { router } = renderApp("/pasien/riwayat");
-    await screen.findByRole("heading", { name: "Riwayat rekaman" });
+    await screen.findByRole("heading", { name: "Riwayat", level: 1 });
     await userEvent.click(screen.getByRole("button", { name: "Keluar" }));
     await screen.findByRole("heading", { name: "Masuk ke Myoscope" });
     expect(router.state.location.pathname).toBe("/masuk");

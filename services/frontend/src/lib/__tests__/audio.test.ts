@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { timeTicks } from "../../components/ui/AudioPlayer";
+import { envelopePath } from "../../components/ui/Trace";
 import { computePeaks, poolPeaks } from "../audio";
 
 describe("computePeaks", () => {
@@ -25,5 +27,22 @@ describe("computePeaks", () => {
   it("handles empty or silent input", () => {
     expect(computePeaks([], 10)).toEqual([]);
     expect(computePeaks([new Float32Array(8)], 2)).toEqual([0, 0]);
+  });
+});
+
+describe("trace drawing", () => {
+  it("marks whole seconds on a round step that fits the width", () => {
+    expect(timeTicks(12, 700)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(timeTicks(12, 600)).toEqual([0, 2, 4, 6, 8, 10, 12]);
+    expect(timeTicks(12, 300)).toEqual([0, 5, 10]);
+    expect(timeTicks(120, 600)).toEqual([0, 15, 30, 45, 60, 75, 90, 105, 120]);
+  });
+
+  it("draws a closed, mirrored envelope", () => {
+    const d = envelopePath([0, 1, 0]);
+    expect(d.startsWith("M0 50")).toBe(true);
+    expect(d.endsWith("Z")).toBe(true);
+    expect(d).toContain("L500.0 4.0");
+    expect(d).toContain("L500.0 96.0");
   });
 });

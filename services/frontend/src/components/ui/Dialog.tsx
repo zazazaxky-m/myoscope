@@ -31,7 +31,7 @@ export function Dialog({ open, title, onClose, children, actions, wide }: Props)
         e.preventDefault();
         onClose();
       }}
-      className={`glass-strong m-auto w-[calc(100%-32px)] rounded-lg p-0 text-ink-900 shadow-dialog backdrop:bg-ink-900/40 backdrop:backdrop-blur-[3px] open:animate-fade-up ${
+      className={`m-auto w-[calc(100%-32px)] rounded-lg border border-border-subtle bg-surface-card p-0 text-ink-900 shadow-dialog backdrop:bg-ink-900/40 backdrop:backdrop-blur-[3px] ${
         wide ? "max-w-[640px]" : "max-w-[480px]"
       }`}
     >
@@ -45,7 +45,7 @@ export function Dialog({ open, title, onClose, children, actions, wide }: Props)
               type="button"
               onClick={onClose}
               aria-label="Tutup"
-              className="-mt-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-full text-ink-700 hover:bg-white/80"
+              className="-mt-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-sm text-ink-700 hover:bg-surface-sunken"
             >
               <X aria-hidden="true" className="size-5" strokeWidth={1.75} />
             </button>

@@ -60,7 +60,7 @@ export function ModelsPage() {
                   <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
                     <dt className="text-ink-500">Lisensi</dt>
                     <dd className="m-0">
-                      {m.license} · {m.commercial_use_allowed ? "boleh dipakai komersial" : "hanya non-komersial"}
+                      {m.license}, {m.commercial_use_allowed ? "boleh dipakai komersial" : "hanya non-komersial"}
                     </dd>
                     <dt className="text-ink-500">Sample rate</dt>
                     <dd className="m-0">{m.sample_rate.toLocaleString("id-ID")} Hz</dd>

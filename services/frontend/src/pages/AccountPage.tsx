@@ -7,7 +7,7 @@ import { useToast } from "../components/ui/Toast";
 import { api } from "../lib/api";
 import { useAuth, useUser } from "../lib/auth";
 import { errorMessage, fieldErrors } from "../lib/errors";
-import { formatDateTime } from "../lib/format";
+import { formatDate, formatDateTime } from "../lib/format";
 import type { User } from "../lib/types";
 
 const ROLE_TEXT = { admin: "Admin", doctor: "Dokter", patient: "Pasien" } as const;
@@ -155,7 +155,7 @@ export function AccountPage() {
   const user = useUser();
   return (
     <>
-      <PageHeader title="Akun" subtitle={`${ROLE_TEXT[user.role]} · terdaftar ${formatDateTime(user.created_at)}`} />
+      <PageHeader title="Akun" subtitle={`${ROLE_TEXT[user.role]}, terdaftar sejak ${formatDate(user.created_at)}.`} />
       <div className="grid items-start gap-6 lg:grid-cols-2 max-sm:gap-4">
         <Card>
           <ProfileForm user={user} />
@@ -172,7 +172,7 @@ export function AccountPage() {
                   <li key={`${c.purpose}-${c.granted_at}`} className="flex flex-col">
                     <span className="font-semibold">{PURPOSE[c.purpose] ?? c.purpose}</span>
                     <span className="text-sm text-ink-500">
-                      {c.withdrawn_at ? `Ditarik ${formatDateTime(c.withdrawn_at)}` : `Diberikan ${formatDateTime(c.granted_at)}`} · kebijakan versi {c.policy_version}
+                      {c.withdrawn_at ? `Ditarik ${formatDateTime(c.withdrawn_at)}` : `Diberikan ${formatDateTime(c.granted_at)}`}, kebijakan versi {c.policy_version}
                     </span>
                   </li>
                 ))}

@@ -44,7 +44,7 @@ export function DoctorPatients() {
   return (
     <>
       <PageHeader title="Pasien" subtitle="Cari pasien untuk melihat rekamannya atau mengunggah rekaman atas nama pasien." />
-      <section aria-label="Daftar pasien" className="glass flex flex-col gap-4 rounded-md p-5 max-sm:p-3.5">
+      <section aria-label="Daftar pasien" className="flex flex-col gap-4">
         <div className="relative max-w-[420px]">
           <TextField label="Cari pasien" type="search" placeholder="Nama atau email" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
           <Search aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 size-5 text-ink-500" strokeWidth={1.75} />
@@ -57,11 +57,11 @@ export function DoctorPatients() {
           <EmptyState title={debounced ? "Pasien tidak ditemukan" : "Belum ada pasien"} />
         ) : (
           <>
-            <div className="relative overflow-x-auto rounded-md border border-glass-border bg-white/55">
+            <div className="relative overflow-x-auto rounded-md border border-border-subtle bg-surface-card">
               <table className="w-full min-w-[680px] border-collapse text-sm">
                 <caption className="sr-only">Pasien</caption>
                 <thead>
-                  <tr className="bg-surface-page/70 text-left text-ink-700">
+                  <tr className="bg-surface-page text-left text-ink-700">
                     <th scope="col" className="px-4 py-3 font-semibold">
                       Nama
                     </th>
@@ -78,13 +78,10 @@ export function DoctorPatients() {
                 </thead>
                 <tbody>
                   {list.data.items.map((p) => (
-                    <tr key={p.id} className="border-t border-border-subtle hover:bg-primary-50/70 transition-colors">
+                    <tr key={p.id} className="border-t border-border-subtle hover:bg-surface-page">
                       <td className="px-4 py-3">
                         <span className="block font-bold">{p.full_name}</span>
-                        <span className="text-[13px] text-ink-500">
-                          <span className="font-mono">{p.id.slice(0, 8)}</span>
-                          {patientSummary(p) ? ` · ${patientSummary(p)}` : ""}
-                        </span>
+                        {patientSummary(p) && <span className="text-[13px] text-ink-500">{patientSummary(p)}</span>}
                       </td>
                       <td className="tabular px-4 py-3">{formatDate(p.patient?.date_of_birth)}</td>
                       <td className="tabular px-4 py-3">{formatDateTime(p.created_at)}</td>

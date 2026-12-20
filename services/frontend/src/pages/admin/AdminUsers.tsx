@@ -229,7 +229,7 @@ export function AdminUsers({ role }: { role: Kind }) {
           </Button>
         }
       />
-      <section aria-label={`Daftar ${noun}`} className="glass flex flex-col gap-4 rounded-md p-5 max-sm:p-3.5">
+      <section aria-label={`Daftar ${noun}`} className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-4">
           <div className="relative w-[360px] max-sm:w-full">
             <TextField label={`Cari ${noun}`} type="search" placeholder="Nama atau email" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
@@ -251,11 +251,11 @@ export function AdminUsers({ role }: { role: Kind }) {
           <EmptyState title={`Tidak ada ${noun}`} />
         ) : (
           <>
-            <div className="relative overflow-x-auto rounded-md border border-glass-border bg-white/55">
+            <div className="relative overflow-x-auto rounded-md border border-border-subtle bg-surface-card">
               <table className="w-full min-w-[760px] border-collapse text-sm">
                 <caption className="sr-only">{role === "doctors" ? "Dokter" : "Pasien"}</caption>
                 <thead>
-                  <tr className="bg-surface-page/70 text-left text-ink-700">
+                  <tr className="bg-surface-page text-left text-ink-700">
                     <th scope="col" className="px-4 py-3 font-semibold">
                       Nama
                     </th>
@@ -275,7 +275,7 @@ export function AdminUsers({ role }: { role: Kind }) {
                 </thead>
                 <tbody>
                   {list.data.items.map((u) => (
-                    <tr key={u.id} className="border-t border-border-subtle hover:bg-primary-50/70 transition-colors">
+                    <tr key={u.id} className="border-t border-border-subtle hover:bg-surface-page">
                       <td className="px-4 py-3">
                         <span className="block font-bold">{u.full_name}</span>
                         <span className="text-[13px] text-ink-500">{u.email}</span>

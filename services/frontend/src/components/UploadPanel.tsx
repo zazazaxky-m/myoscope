@@ -77,7 +77,7 @@ export function UploadPanel({ patientId, resultPath }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {state.step === "uploading" ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-glass-border bg-linear-to-b from-primary-50/90 to-white/70 p-5">
+        <div className="flex min-h-56 flex-col justify-center gap-3 rounded-md border border-border-subtle bg-surface-card p-6">
           {/* Announce phases only, not every percent. */}
           <p role="status" className="sr-only">
             {state.progress < 1 ? "Mengunggah rekaman" : "Memeriksa rekaman"}
@@ -87,7 +87,7 @@ export function UploadPanel({ patientId, resultPath }: Props) {
             <div className="min-w-0 flex-1">
               <p className="m-0 truncate font-semibold">{state.file.name}</p>
               <p className="m-0 text-sm text-ink-500">
-                {formatBytes(state.file.size)} · {state.progress < 1 ? `mengunggah ${Math.round(state.progress * 100)}%` : "memeriksa rekaman…"}
+                {formatBytes(state.file.size)}, {state.progress < 1 ? `mengunggah ${Math.round(state.progress * 100)}%` : "memeriksa rekaman…"}
               </p>
             </div>
           </div>
@@ -98,10 +98,10 @@ export function UploadPanel({ patientId, resultPath }: Props) {
             aria-valuemax={100}
             aria-valuenow={state.progress < 1 ? Math.round(state.progress * 100) : undefined}
             aria-valuetext={state.progress < 1 ? `${Math.round(state.progress * 100)}%` : "Memeriksa rekaman"}
-            className="h-2 w-full overflow-hidden rounded-full bg-white/80 ring-1 ring-border-subtle"
+            className="h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken"
           >
             <div
-              className={`h-full rounded-full bg-linear-to-r from-primary-600 to-aqua-300 transition-[width] duration-200 ${state.progress >= 1 ? "animate-pulse" : ""}`}
+              className={`h-full rounded-full bg-primary-600 transition-[width] duration-200 ${state.progress >= 1 ? "animate-pulse" : ""}`}
               style={{ width: `${Math.max(4, state.progress * 100)}%` }}
             />
           </div>

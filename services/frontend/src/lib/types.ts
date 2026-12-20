@@ -1,4 +1,4 @@
-// Shapes of the Myoscope API (docs/openapi/*.json). JSON fields are snake_case.
+// Shapes of the Myoscope API (OpenAPI: /api/v1/docs/openapi.json, /api/v1/auth/docs/openapi.json). JSON fields are snake_case.
 
 export type Role = "admin" | "doctor" | "patient";
 

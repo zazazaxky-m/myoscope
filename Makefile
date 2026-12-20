@@ -73,6 +73,7 @@ ml-bench: ## ml-service: CPU latency for 10 s and 60 s recordings
 	docker run --rm -v $(ML_MODELS_VOL):/models:ro $(ML_TEST_IMAGE) python -I scripts/benchmark.py
 
 openapi: ## Export OpenAPI documents of all services to docs/openapi/
+	mkdir -p docs/openapi
 	docker build --target test -t $(ML_TEST_IMAGE) $(ML_DIR)
 	docker run --rm $(ML_TEST_IMAGE) python -I scripts/export_openapi.py > docs/openapi/ml-service.json
 	mkdir -p $(SCRATCH)

@@ -1,6 +1,6 @@
 """Decode uploaded audio bytes into a mono float32 waveform, with validation.
 
-Rules (see docs/ARCHITECTURE.md):
+Rules:
 
 * Never trust the file name or the client's Content-Type: the bytes are probed.
 * Never compute WAV header offsets by hand. Headers are not always 44 bytes

@@ -1,7 +1,7 @@
 import { CONTACT, PublicPage } from "../components/layout/PublicChrome";
 
 // Describes what the software actually does with data. The legal text (controller identity, retention,
-// DPO) is the operating organisation's responsibility; see docs/ARCHITECTURE.md (UU PDP).
+// DPO) is the operating organisation's responsibility (UU PDP).
 export function PrivacyPage() {
   return (
     <PublicPage>

@@ -1,5 +1,5 @@
 // Display text for API codes. The API stores codes only; every word the user reads is here.
-// Never write "serangan jantung", "MI" or "diagnosis" as a claim (see docs/design/README.md).
+// Never write "serangan jantung", "MI" or "diagnosis" as a claim.
 
 export type Tone = "normal" | "abnormal" | "poor" | "pending" | "other";
 

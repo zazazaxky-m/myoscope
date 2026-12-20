@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/config/app_config.dart';
 import '../../models/bluetooth_connection_state.dart';
 import '../../models/bluetooth_device_model.dart';
 import '../../models/pcm_format.dart';
@@ -113,6 +114,7 @@ class PlatformBluetoothAudioService implements BluetoothAudioService {
       await _call<void>('startAudio', {
         'sampleRate': format.sampleRate,
         'channels': format.channels,
+        'playbackFilter': AppConfig.playbackFilter,
       });
     } on Object {
       await _closeAudio();
@@ -155,7 +157,9 @@ class PlatformBluetoothAudioService implements BluetoothAudioService {
     _pcmSub = null;
     _audio = null;
     await sub?.cancel();
-    await controller?.close();
+    // Not awaited: close() on a stream nobody listened to (a failed start)
+    // never completes, which used to leave the app stuck on "Starting".
+    unawaited(controller?.close());
   }
 
   Future<T?> _call<T>(String method, [Object? args]) async {

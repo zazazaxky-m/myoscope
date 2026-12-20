@@ -37,6 +37,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
+import kotlin.math.abs
 
 /**
  * Stethoscope audio over Bluetooth headset (HFP) + SCO, following the legacy
@@ -60,6 +61,7 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
         private const val SCO_SETTLE_DELAY_MS = 1500L // legacy (Oppo/Realme fix)
         private const val SCO_ALREADY_ON_DELAY_MS = 500L // legacy fast path
         private const val SCO_DISCONNECT_GRACE_MS = 3000L // legacy
+        private const val ROUTE_CHECK_DELAY_MS = 600L
         private const val PLAYBACK_QUEUE_BUFFERS = 16
         /** Unsent chunks to Dart before capture is stopped with an error. */
         private const val MAX_PENDING_CHUNKS = 200
@@ -84,11 +86,16 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
     private var scoRequestedAt = 0L
     private var scoTimeout: Runnable? = null
     private var scoReceiverRegistered = false
+    /** True once this start has called startBluetoothSco (vs. trusting "already on"). */
+    private var scoRequested = false
+    private var captureStart: Runnable? = null
     private var sampleRate = 16000
 
     // Audio
     @Volatile private var running = false
     @Volatile private var muted = false
+    /** Legacy heart-sound filter on live playback (test builds can turn it off). */
+    @Volatile private var playbackFilter = true
     private var record: AudioRecord? = null
     private var track: AudioTrack? = null
     private var equalizer: Equalizer? = null
@@ -122,6 +129,7 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
                 "startAudio" -> startAudio(
                     call.argument<Int>("sampleRate") ?: 16000,
                     call.argument<Int>("channels") ?: 1,
+                    call.argument<Boolean>("playbackFilter") ?: true,
                     result,
                 )
                 "stopAudio" -> { stopAudio(); result.success(null) }
@@ -154,6 +162,7 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
         val a = adapter ?: return emptyList()
         if (!hasBluetoothPermission()) throw SecurityException()
         val connected = headset?.connectedDevices.orEmpty().map { it.address }.toSet()
+        Log.d(TAG, "listDevices: headsetProxy=${headset != null} bonded=${a.bondedDevices.orEmpty().size} hfpConnected=${connected.size}")
         return a.bondedDevices.orEmpty().map {
             mapOf("id" to it.address, "name" to it.name, "connected" to (it.address in connected))
         }
@@ -163,6 +172,7 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
     private fun connect(id: String?, result: MethodChannel.Result) {
         if (!hasBluetoothPermission()) throw SecurityException()
         val device = headset?.connectedDevices.orEmpty().firstOrNull { it.address == id }
+        Log.d(TAG, "connect: headsetProxy=${headset != null} hfpConnected=${device != null}")
         if (device == null) {
             result.error("device_not_connected", "The device's headset link is not connected", null)
             return
@@ -190,7 +200,7 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
 
     // ------------------------------------------------------- start sequence
 
-    private fun startAudio(rate: Int, channels: Int, result: MethodChannel.Result) {
+    private fun startAudio(rate: Int, channels: Int, filter: Boolean, result: MethodChannel.Result) {
         if (channels != 1) {
             result.error("audio_input_failed", "Only mono capture is supported", null)
             return
@@ -205,33 +215,74 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
         }
         stopAudio()
         sampleRate = rate
+        playbackFilter = filter
         pendingStart = result
         registerScoReceiver()
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
 
+        Log.d(TAG, "startAudio: ${rate} Hz mono, API ${Build.VERSION.SDK_INT}, playbackFilter=$filter")
+        scoRequested = false
         @Suppress("DEPRECATION")
         if (audioManager.isBluetoothScoOn) {
-            main.postDelayed({ beginCapture() }, SCO_ALREADY_ON_DELAY_MS)
+            // Legacy fast path. Can be stale (e.g. after the app was killed with
+            // SCO open); a DISCONNECTED report then falls back to requestSco().
+            Log.d(TAG, "SCO reported on, starting capture")
+            scheduleCapture(SCO_ALREADY_ON_DELAY_MS)
             return
         }
+        requestSco()
+    }
+
+    private fun requestSco() {
+        scoRequested = true
         scoRequestedAt = System.currentTimeMillis()
+        Log.d(TAG, "Requesting SCO (startBluetoothSco)")
         @Suppress("DEPRECATION")
         audioManager.startBluetoothSco()
+        scoTimeout?.let { main.removeCallbacks(it) }
         scoTimeout = Runnable {
+            Log.w(TAG, "SCO timeout after ${SCO_TIMEOUT_MS} ms")
             failStart("audio_input_unavailable", "Bluetooth audio (SCO) did not connect in time")
         }.also { main.postDelayed(it, SCO_TIMEOUT_MS) }
     }
 
+    private fun scheduleCapture(delayMs: Long) {
+        cancelScheduledCapture()
+        captureStart = Runnable {
+            captureStart = null
+            beginCapture()
+        }.also { main.postDelayed(it, delayMs) }
+    }
+
+    private fun cancelScheduledCapture() {
+        captureStart?.let { main.removeCallbacks(it) }
+        captureStart = null
+    }
+
     private val scoReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            when (intent?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)) {
+            val state = intent?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
+            if (isInitialStickyBroadcast) {
+                // Replayed last state on registration, possibly from an old session.
+                Log.d(TAG, "SCO state (stale, ignored): ${scoStateName(state)}")
+                return
+            }
+            Log.d(TAG, "SCO state: ${scoStateName(state)}")
+            when (state) {
                 AudioManager.SCO_AUDIO_STATE_CONNECTED -> {
                     if (pendingStart == null) return
                     scoTimeout?.let { main.removeCallbacks(it) }
                     scoTimeout = null
-                    main.postDelayed({ beginCapture() }, SCO_SETTLE_DELAY_MS)
+                    scheduleCapture(SCO_SETTLE_DELAY_MS)
                 }
                 AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> {
+                    if (pendingStart != null && !scoRequested) {
+                        // "Already on" was stale: request SCO properly.
+                        Log.d(TAG, "SCO was not actually on; requesting it")
+                        cancelScheduledCapture()
+                        requestSco()
+                        return
+                    }
                     // Some phones report DISCONNECTED right after the request.
                     if (pendingStart != null &&
                         System.currentTimeMillis() - scoRequestedAt < SCO_DISCONNECT_GRACE_MS) return
@@ -244,6 +295,17 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
             }
         }
     }
+
+    private fun scoStateName(state: Int?) = when (state) {
+        AudioManager.SCO_AUDIO_STATE_CONNECTED -> "CONNECTED"
+        AudioManager.SCO_AUDIO_STATE_CONNECTING -> "CONNECTING"
+        AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> "DISCONNECTED"
+        AudioManager.SCO_AUDIO_STATE_ERROR -> "ERROR"
+        else -> "UNKNOWN($state)"
+    }
+
+    private fun deviceLabel(d: AudioDeviceInfo?) =
+        if (d == null) "none" else "type=${d.type} id=${d.id}"
 
     private fun registerScoReceiver() {
         if (scoReceiverRegistered) return
@@ -264,6 +326,8 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
     private fun failStart(code: String, message: String) {
         scoTimeout?.let { main.removeCallbacks(it) }
         scoTimeout = null
+        cancelScheduledCapture()
+        Log.w(TAG, "Start failed: $code: $message")
         val r = pendingStart ?: return
         pendingStart = null
         releaseAudio()
@@ -283,16 +347,25 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
         }
         val bufferBytes = maxOf(minRecord, minTrack)
 
+        // Never fall back silently to the phone's own microphone.
+        val scoInput = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        if (scoInput == null) {
+            Log.w(TAG, "No TYPE_BLUETOOTH_SCO input device")
+            failStart("audio_input_unavailable", "The Bluetooth microphone (SCO) is not available")
+            return
+        }
+
+        var source = "UNPROCESSED"
         val rec = createRecord(MediaRecorder.AudioSource.UNPROCESSED, bufferBytes)
-            ?: createRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, bufferBytes)
-            ?: createRecord(MediaRecorder.AudioSource.MIC, bufferBytes)
+            ?: createRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, bufferBytes).also { source = "VOICE_COMMUNICATION" }
+            ?: createRecord(MediaRecorder.AudioSource.MIC, bufferBytes).also { source = "MIC" }
         if (rec == null) {
             failStart("audio_input_failed", "Audio input could not be opened")
             return
         }
-        audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-            .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-            ?.let { rec.setPreferredDevice(it) }
+        val preferred = rec.setPreferredDevice(scoInput)
+        Log.d(TAG, "AudioRecord source=$source buffer=$bufferBytes B, preferred SCO input ${deviceLabel(scoInput)} ok=$preferred")
         disableEnhancers(rec.audioSessionId)
 
         try {
@@ -314,6 +387,8 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
         playbackQueue.clear()
         pendingStart = null
         startPlayback(bufferBytes) // failure here does not stop capture
+
+        main.postDelayed({ ensureSpeakerOutput() }, ROUTE_CHECK_DELAY_MS)
 
         val samples = bufferBytes / 2
         captureThread = Thread({ captureLoop(rec, samples) }, "myoscope-capture").also { it.start() }
@@ -348,6 +423,12 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
     private fun captureLoop(rec: AudioRecord, samples: Int) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val buffer = ShortArray(samples)
+        // Diagnostics: counts and peak only, never audio data.
+        var statFrames = 0L
+        var statPeak = 0
+        var statZeroChunks = 0
+        var statChunks = 0
+        var statAt = System.currentTimeMillis()
         while (running) {
             val read = rec.read(buffer, 0, buffer.size)
             if (!running) break
@@ -357,6 +438,18 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
             }
             if (read == 0) continue
             val chunk = buffer.copyOf(read)
+
+            var peak = 0
+            for (i in 0 until read) { val a = abs(chunk[i].toInt()); if (a > peak) peak = a }
+            statFrames += read
+            statChunks++
+            if (peak == 0) statZeroChunks++
+            if (peak > statPeak) statPeak = peak
+            val now = System.currentTimeMillis()
+            if (now - statAt >= 1000) {
+                Log.d(TAG, "capture: frames=$statFrames chunks=$statChunks zeroChunks=$statZeroChunks peak=$statPeak/32767")
+                statFrames = 0; statChunks = 0; statZeroChunks = 0; statPeak = 0; statAt = now
+            }
 
             // Playback copy: never block. Drop the oldest when full.
             if (!playbackQueue.offer(chunk)) {
@@ -414,6 +507,7 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
             null
         }
         if (t == null || t.state != AudioTrack.STATE_INITIALIZED) {
+            Log.w(TAG, "AudioTrack init failed")
             t?.release()
             emitPlayback("failed")
             return
@@ -437,6 +531,48 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
         playbackThread = Thread({ playbackLoop(t) }, "myoscope-playback").also { it.start() }
     }
 
+    private fun isLocalOutput(d: AudioDeviceInfo?) = d != null && d.type in setOf(
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+    )
+
+    /**
+     * In MODE_IN_COMMUNICATION some phones send all output to the SCO headset
+     * and ignore setPreferredDevice. SCO is already up at this point, so try
+     * MODE_NORMAL for playback, but only keep it if the input stays on the
+     * Bluetooth microphone. A correct recording source beats speaker output.
+     */
+    private fun ensureSpeakerOutput() {
+        if (!running) return
+        val input = record?.routedDevice
+        val output = track?.routedDevice
+        Log.d(TAG, "Route check: input ${deviceLabel(input)} (SCO=${input?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO}), output ${deviceLabel(output)}, mode=${audioManager.mode}")
+        val t = track ?: return
+        if (isLocalOutput(output)) return
+
+        Log.d(TAG, "Output is not the phone speaker; trying MODE_NORMAL with SCO kept on")
+        audioManager.mode = AudioManager.MODE_NORMAL
+        routeOutput(t)
+        main.postDelayed({
+            if (!running) return@postDelayed
+            val newInput = record?.routedDevice
+            val newOutput = track?.routedDevice
+            val inputOk = newInput?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            Log.d(TAG, "After MODE_NORMAL: input ${deviceLabel(newInput)} (SCO=$inputOk), output ${deviceLabel(newOutput)} (local=${isLocalOutput(newOutput)})")
+            if (!inputOk) {
+                Log.w(TAG, "Input left the Bluetooth microphone; restoring MODE_IN_COMMUNICATION (playback stays on the headset)")
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                record?.let { r ->
+                    audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+                        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+                        ?.let { r.setPreferredDevice(it) }
+                }
+            }
+        }, ROUTE_CHECK_DELAY_MS)
+    }
+
     /** Legacy: wired headset if present, otherwise the built-in speaker. */
     private fun routeOutput(t: AudioTrack) {
         val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -446,24 +582,35 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
                 it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         }
         val target = wired ?: outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-        target?.let { t.setPreferredDevice(it) }
+        val ok = target?.let { t.setPreferredDevice(it) } ?: false
+        Log.d(TAG, "AudioTrack preferred output ${deviceLabel(target)} ok=$ok (wired=${wired != null})")
     }
 
     private fun playbackLoop(t: AudioTrack) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val dsp = LegacyPlaybackDsp(sampleRate)
+        var written = 0L
+        var statAt = System.currentTimeMillis()
         try {
             while (running) {
                 val chunk = playbackQueue.poll(200, TimeUnit.MILLISECONDS) ?: continue
-                val out = dsp.process(chunk) // keep filter state continuous
-                if (muted) continue
-                val written = t.write(out, 0, out.size)
-                if (written < 0) throw IllegalStateException("AudioTrack write $written")
+                val filtered = dsp.process(chunk) // keep filter state continuous
+                val out = if (playbackFilter) filtered else chunk
+                if (!muted) {
+                    val n = t.write(out, 0, out.size)
+                    if (n < 0) throw IllegalStateException("AudioTrack write $n")
+                    written += n
+                }
+                val now = System.currentTimeMillis()
+                if (now - statAt >= 1000) {
+                    Log.d(TAG, "playback: written=$written muted=$muted underruns=${t.underrunCount} queue=${playbackQueue.size}")
+                    written = 0; statAt = now
+                }
             }
         } catch (e: InterruptedException) {
             // stopping
         } catch (e: Exception) {
-            Log.w(TAG, "Playback stopped: ${e.javaClass.simpleName}")
+            Log.w(TAG, "Playback stopped: ${e.javaClass.simpleName}: ${e.message}")
             main.post { if (running) emitPlayback("failed") }
         }
     }

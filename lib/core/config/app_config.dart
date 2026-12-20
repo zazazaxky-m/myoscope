@@ -26,5 +26,12 @@ abstract final class AppConfig {
   /// Standard deviation used for feature normalisation (pending model team).
   static const StdMode featureStdMode = StdMode.population;
 
+  /// TEST ONLY. The legacy heart-sound filter (25–100 Hz) on live playback.
+  /// Phone speakers barely reproduce that band, so testing with ordinary
+  /// sound (e.g. a headset microphone and music) needs it off:
+  /// --dart-define=MYOSCOPE_PLAYBACK_FILTER=false. Recording is never filtered.
+  static const bool playbackFilter =
+      bool.fromEnvironment('MYOSCOPE_PLAYBACK_FILTER', defaultValue: true);
+
   static const String modelAsset = 'assets/models/model.tflite';
 }

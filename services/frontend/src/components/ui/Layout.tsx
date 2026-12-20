@@ -1,21 +1,37 @@
 import type { ReactNode } from "react";
+import { Sparkline } from "./Charts";
 
-/** A quiet surface: white, hairline border, no shadow. Hierarchy comes from spacing and type. */
-export function Card({ children, className, as: Tag = "section", padding = "p-6 max-sm:p-4" }: {
+/** White card with a hairline border and a soft shadow. */
+export function Card({ children, className, as: Tag = "section", padding = "p-5 max-sm:p-4" }: {
   children: ReactNode;
   className?: string;
   as?: "section" | "div" | "article" | "aside";
   padding?: string;
 }) {
-  return <Tag className={`rounded-md border border-border-subtle bg-surface-card ${padding} ${className ?? ""}`}>{children}</Tag>;
+  return <Tag className={`rounded-md border border-border-subtle bg-surface-card shadow-xs ${padding} ${className ?? ""}`}>{children}</Tag>;
+}
+
+/** Card title row: title and short description on the left, an action on the right. */
+export function CardHeader({ title, description, action, id, as: Tag = "h2" }: { title: string; description?: ReactNode; action?: ReactNode; id?: string; as?: "h2" | "h3" }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Tag id={id} className="m-0 text-base leading-6 font-semibold text-ink-900">
+          {title}
+        </Tag>
+        {description && <p className="m-0 text-sm text-ink-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="flex max-w-[680px] flex-col gap-1.5">
-        <h1 className="m-0 text-h1 tracking-[-0.02em] max-sm:text-[26px] max-sm:leading-[34px]">{title}</h1>
-        {subtitle && <p className="m-0 text-ink-700">{subtitle}</p>}
+      <div className="flex max-w-[680px] flex-col gap-1">
+        <h1 className="m-0 text-[28px] leading-9 font-bold tracking-[-0.02em] max-sm:text-[24px] max-sm:leading-8">{title}</h1>
+        {subtitle && <p className="m-0 text-[15px] text-ink-700">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -26,7 +42,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 export function SectionHeader({ title, children, as: Tag = "h2", id }: { title: string; children?: ReactNode; as?: "h2" | "h3"; id?: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-3">
-      <Tag id={id} className={`m-0 ${Tag === "h2" ? "text-xl leading-7 font-bold" : "text-h3"}`}>
+      <Tag id={id} className="m-0 text-base leading-6 font-semibold">
         {title}
       </Tag>
       {children}
@@ -34,7 +50,33 @@ export function SectionHeader({ title, children, as: Tag = "h2", id }: { title: 
   );
 }
 
-export const TABLE_WRAP = "relative overflow-x-auto rounded-md border border-border-subtle bg-surface-card";
+/** A number with its label and, when there is a series, a small trend line. */
+export function StatCard({ label, value, note, trend, icon, tone = "text-primary-600" }: {
+  label: string;
+  value: ReactNode;
+  note?: ReactNode;
+  trend?: number[];
+  icon?: ReactNode;
+  tone?: string;
+}) {
+  return (
+    <div className="flex h-full flex-col gap-3 rounded-md border border-border-subtle bg-surface-card p-4 shadow-xs">
+      <span className="flex items-center gap-2 text-[13px] font-semibold text-ink-700">
+        {icon}
+        {label}
+      </span>
+      <div className="flex items-end justify-between gap-3">
+        <span className="tabular text-[28px] leading-8 font-bold tracking-[-0.02em] text-ink-900">{value}</span>
+        {trend && trend.some((v) => v > 0) && <Sparkline values={trend} className={`h-8 w-24 ${tone}`} />}
+      </div>
+      {note && <span className="text-[13px] text-ink-500">{note}</span>}
+    </div>
+  );
+}
+
+export const TABLE_WRAP = "relative overflow-x-auto";
+export const TH = "border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500";
+export const TD = "px-4 py-3";
 
 export function Pagination({ total, limit, offset, onChange }: {
   total: number;
@@ -46,10 +88,10 @@ export function Pagination({ total, limit, offset, onChange }: {
   const from = offset + 1;
   const to = Math.min(offset + limit, total);
   const btn =
-    "h-9 rounded-sm border border-border-control bg-surface-card px-3 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50";
+    "h-8 rounded-sm border border-border-subtle bg-surface-card px-3 text-[13px] font-semibold text-ink-900 shadow-xs transition-colors hover:bg-surface-page disabled:cursor-not-allowed disabled:opacity-50";
   return (
-    <nav aria-label="Halaman" className="flex flex-wrap items-center justify-between gap-3">
-      <p className="m-0 text-sm text-ink-700">
+    <nav aria-label="Halaman" className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle px-4 py-3">
+      <p className="m-0 text-[13px] text-ink-500">
         <span className="tabular">
           {from}–{to}
         </span>{" "}
@@ -67,14 +109,10 @@ export function Pagination({ total, limit, offset, onChange }: {
   );
 }
 
-export function Avatar({ text, size = "md" }: { text: string; size?: "md" | "lg" }) {
+export function Avatar({ text, size = "md" }: { text: string; size?: "sm" | "md" | "lg" }) {
+  const cls = size === "lg" ? "size-12 text-base" : size === "sm" ? "size-7 text-xs" : "size-9 text-sm";
   return (
-    <span
-      aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full bg-primary-100 font-bold text-primary-700 ${
-        size === "lg" ? "size-12 text-base" : "size-9 text-sm"
-      }`}
-    >
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-primary-100 font-bold text-primary-700 ${cls}`}>
       {text}
     </span>
   );
@@ -84,8 +122,8 @@ export function Avatar({ text, size = "md" }: { text: string; size?: "md" | "lg"
 export function Meta({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-sm text-ink-500">{label}</dt>
-      <dd className="m-0 text-[15px] text-ink-900">{children}</dd>
+      <dt className="text-[13px] text-ink-500">{label}</dt>
+      <dd className="m-0 text-sm font-medium text-ink-900">{children}</dd>
     </div>
   );
 }

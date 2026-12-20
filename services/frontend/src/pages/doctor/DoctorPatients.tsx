@@ -5,10 +5,10 @@ import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Alert, EmptyState, Spinner } from "../../components/ui/Feedback";
 import { TextField } from "../../components/ui/Field";
-import { PageHeader, Pagination } from "../../components/ui/Layout";
+import { Avatar, PageHeader, Pagination } from "../../components/ui/Layout";
 import { UploadPanel } from "../../components/UploadPanel";
 import { errorMessage } from "../../lib/errors";
-import { formatDate, formatDateTime } from "../../lib/format";
+import { formatDate, formatDateTime, initials } from "../../lib/format";
 import { usePatientSearch } from "../../lib/queries";
 import type { User } from "../../lib/types";
 import { patientSummary } from "./DetectionList";
@@ -44,44 +44,53 @@ export function DoctorPatients() {
   return (
     <>
       <PageHeader title="Pasien" subtitle="Cari pasien untuk melihat rekamannya atau mengunggah rekaman atas nama pasien." />
-      <section aria-label="Daftar pasien" className="flex flex-col gap-4">
-        <div className="relative max-w-[420px]">
+      <section aria-label="Daftar pasien" className="flex flex-col overflow-hidden rounded-md border border-border-subtle bg-surface-card shadow-xs">
+        <div className="relative max-w-[420px] p-4 pb-3.5">
           <TextField label="Cari pasien" type="search" placeholder="Nama atau email" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
-          <Search aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 size-5 text-ink-500" strokeWidth={1.75} />
+          <Search aria-hidden="true" className="pointer-events-none absolute bottom-[25px] left-7 size-[18px] text-ink-500 max-sm:bottom-[27px]" strokeWidth={1.75} />
         </div>
         {list.isPending ? (
-          <Spinner />
+          <div className="px-4">
+            <Spinner />
+          </div>
         ) : list.isError ? (
-          <Alert tone="error">{errorMessage(list.error)}</Alert>
+          <div className="px-4 pb-4">
+            <Alert tone="error">{errorMessage(list.error)}</Alert>
+          </div>
         ) : list.data.items.length === 0 ? (
           <EmptyState title={debounced ? "Pasien tidak ditemukan" : "Belum ada pasien"} />
         ) : (
           <>
-            <div className="relative overflow-x-auto rounded-md border border-border-subtle bg-surface-card">
+            <div className="relative overflow-x-auto border-t border-border-subtle">
               <table className="w-full min-w-[680px] border-collapse text-sm">
                 <caption className="sr-only">Pasien</caption>
                 <thead>
-                  <tr className="bg-surface-page text-left text-ink-700">
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                  <tr className="bg-surface-page">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       Nama
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       Tanggal lahir
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       Terdaftar
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       <span className="sr-only">Aksi</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.data.items.map((p) => (
-                    <tr key={p.id} className="border-t border-border-subtle hover:bg-surface-page">
+                    <tr key={p.id} className="border-b border-border-subtle transition-colors last:border-b-0 hover:bg-surface-page">
                       <td className="px-4 py-3">
-                        <span className="block font-bold">{p.full_name}</span>
-                        {patientSummary(p) && <span className="text-[13px] text-ink-500">{patientSummary(p)}</span>}
+                        <span className="flex items-center gap-3">
+                          <Avatar text={initials(p.full_name)} size="sm" />
+                          <span className="flex flex-col">
+                            <span className="font-semibold text-ink-900">{p.full_name}</span>
+                            {patientSummary(p) && <span className="text-[13px] text-ink-500">{patientSummary(p)}</span>}
+                          </span>
+                        </span>
                       </td>
                       <td className="tabular px-4 py-3">{formatDate(p.patient?.date_of_birth)}</td>
                       <td className="tabular px-4 py-3">{formatDateTime(p.created_at)}</td>

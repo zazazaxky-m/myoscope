@@ -31,7 +31,7 @@ const TONES: Record<Tone | "verified" | "unverified", { cls: string; icon: Lucid
   poor: { cls: "text-poor-fg bg-poor-bg border-poor-border", icon: WaveOffIcon },
   pending: { cls: "text-ink-700 bg-surface-card border-dashed border-border-control", icon: Clock },
   other: { cls: "text-ink-700 bg-surface-sunken border-border-subtle", icon: Info },
-  verified: { cls: "text-white bg-primary-600 border-primary-600", icon: ShieldCheck },
+  verified: { cls: "text-primary-700 bg-primary-50 border-primary-100", icon: ShieldCheck },
   unverified: { cls: "text-ink-700 bg-surface-card border-border-control", icon: CircleDashed },
 };
 
@@ -40,10 +40,10 @@ function Pill({ tone, text, large }: { tone: keyof typeof TONES; text: string; l
   return (
     <span
       className={`inline-flex w-fit items-center gap-1.5 rounded-full border font-semibold whitespace-nowrap ${
-        large ? "h-9 pr-4 pl-3 text-base leading-5" : "h-7 pr-3 pl-2.5 text-sm leading-5"
+        large ? "h-8 pr-3.5 pl-2.5 text-sm leading-5" : "h-6 pr-2.5 pl-2 text-[13px] leading-4"
       } ${cls}`}
     >
-      <Icon aria-hidden="true" className={large ? "size-5" : "size-4"} strokeWidth={1.75} />
+      <Icon aria-hidden="true" className={large ? "size-4" : "size-3.5"} strokeWidth={2} />
       {text}
     </span>
   );
@@ -62,9 +62,9 @@ export function DetectionBadge({ detection, large }: { detection: Pick<Detection
     const { cls } = TONES.poor;
     return (
       <span
-        className={`inline-flex h-7 w-fit items-center gap-1.5 rounded-full border pr-3 pl-2.5 text-sm leading-5 font-semibold whitespace-nowrap ${cls}`}
+        className={`inline-flex h-6 w-fit items-center gap-1.5 rounded-full border pr-2.5 pl-2 text-[13px] leading-4 font-semibold whitespace-nowrap ${cls}`}
       >
-        <CircleX aria-hidden="true" className="size-4" strokeWidth={1.75} />
+        <CircleX aria-hidden="true" className="size-3.5" strokeWidth={2} />
         Tidak bisa dianalisis
       </span>
     );

@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Logo } from "../components/layout/Logo";
@@ -5,7 +6,6 @@ import { SkipLink } from "../components/layout/SkipLink";
 import { Button } from "../components/ui/Button";
 import { Alert, Spinner } from "../components/ui/Feedback";
 import { TextField } from "../components/ui/Field";
-import { PcgIllustration } from "../components/ui/Trace";
 import { homePathFor, useAuth } from "../lib/auth";
 import { errorMessage } from "../lib/errors";
 import type { Role } from "../lib/types";
@@ -17,37 +17,28 @@ export function safeNext(next: string | null, role: Role): string {
   return next === home || next.startsWith(`${home}/`) || next.startsWith(`${home}?`) ? next : home;
 }
 
-export function AuthShell({ children, title, subtitle }: { children: ReactNode; title: string; subtitle: string }) {
+export function AuthShell({ children, title, subtitle, footer }: { children: ReactNode; title: string; subtitle: string; footer?: ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[minmax(400px,5fr)_7fr]">
+    <div className="relative isolate flex min-h-dvh flex-col items-center px-4 py-10">
       <SkipLink />
-      <aside className="chart-grid-dark flex flex-col justify-between gap-10 bg-primary-700 px-10 py-9 text-white max-lg:hidden">
-        <Logo light />
-        <div className="flex flex-col gap-6">
-          <PcgIllustration draw cycles={2} className="h-24 w-full text-aqua-300" />
-          <p className="m-0 max-w-[420px] text-[28px] leading-9 font-bold tracking-[-0.015em]">Setiap hasil AI ditinjau oleh dokter.</p>
-          <p className="m-0 max-w-[420px] text-primary-100">
-            Pasien mengunggah rekaman, AI memberi hasil awal, dan dokter mendengarkan rekamannya sebelum menulis catatan.
-          </p>
-        </div>
-        <p className="m-0 text-sm">
-          <Link to="/privasi" className="text-white hover:text-primary-100">
-            Kebijakan privasi
-          </Link>
-        </p>
-      </aside>
-      <main id="konten" tabIndex={-1} className="flex flex-col px-6 py-6 outline-none max-sm:px-4">
-        <div className="lg:hidden">
-          <Logo />
-        </div>
-        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center gap-7 py-10">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="m-0 text-h1 tracking-[-0.02em] max-sm:text-[26px] max-sm:leading-[34px]">{title}</h1>
-            <p className="m-0 text-ink-700">{subtitle}</p>
+      <div aria-hidden="true" className="chart-grid absolute inset-0 -z-10 [mask-image:radial-gradient(60%_50%_at_50%_0%,black,transparent)]" />
+      <header>
+        <Logo />
+      </header>
+      <main id="konten" tabIndex={-1} className="flex w-full max-w-[420px] flex-1 flex-col justify-center gap-5 py-8 outline-none">
+        <div className="flex flex-col gap-6 rounded-lg border border-border-subtle bg-surface-card p-8 shadow-raised max-sm:p-5">
+          <div className="flex flex-col items-center gap-1.5 text-center">
+            <h1 className="m-0 text-2xl leading-8 font-bold tracking-[-0.02em]">{title}</h1>
+            <p className="m-0 text-sm text-ink-700">{subtitle}</p>
           </div>
           {children}
         </div>
+        {footer && <div className="flex flex-col items-center gap-1.5 text-center text-sm text-ink-700">{footer}</div>}
       </main>
+      <footer className="flex items-center gap-1.5 text-[13px] text-ink-500">
+        <ShieldCheck aria-hidden="true" className="size-4" strokeWidth={2} />
+        Setiap hasil AI ditinjau dokter. <Link to="/privasi">Kebijakan privasi</Link>
+      </footer>
     </div>
   );
 }
@@ -92,7 +83,18 @@ export function LoginPage() {
   };
 
   return (
-    <AuthShell title="Masuk ke Myoscope" subtitle="Untuk pasien, dokter, dan admin.">
+    <AuthShell
+      title="Masuk ke Myoscope"
+      subtitle="Untuk pasien, dokter, dan admin."
+      footer={
+        <>
+          <p className="m-0">
+            Belum punya akun? <Link to="/daftar">Daftar sebagai pasien</Link>
+          </p>
+          <p className="m-0 text-[13px] text-ink-500">Akun dokter dibuat oleh admin klinik.</p>
+        </>
+      }
+    >
       {notice && !error && <Alert>{notice}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
@@ -109,13 +111,7 @@ export function LoginPage() {
           Masuk
         </Button>
       </form>
-      <div className="flex flex-col gap-2 text-[15px] text-ink-700">
-        <p className="m-0">Lupa kata sandi? Hubungi admin klinik Anda.</p>
-        <p className="m-0">
-          Belum punya akun? <Link to="/daftar">Daftar sebagai pasien</Link>
-        </p>
-        <p className="m-0 text-sm text-ink-500">Akun dokter dibuat oleh admin klinik.</p>
-      </div>
+      <p className="m-0 text-center text-[13px] text-ink-500">Lupa kata sandi? Hubungi admin klinik Anda.</p>
     </AuthShell>
   );
 }

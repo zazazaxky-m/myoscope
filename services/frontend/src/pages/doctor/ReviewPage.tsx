@@ -7,7 +7,8 @@ import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Alert, Disclaimer, EmptyState, Spinner } from "../../components/ui/Feedback";
 import { TextareaField } from "../../components/ui/Field";
-import { Avatar, Card, Meta, SectionHeader } from "../../components/ui/Layout";
+import { Ring } from "../../components/ui/Charts";
+import { Avatar, Card, CardHeader, Meta } from "../../components/ui/Layout";
 import { ProbabilityBars } from "../../components/ui/ProbabilityBars";
 import { useToast } from "../../components/ui/Toast";
 import { ApiError } from "../../lib/api";
@@ -117,15 +118,20 @@ function AiResult({ d, readOnly }: { d: Detection; readOnly: boolean }) {
   };
 
   return (
-    <section aria-labelledby="hasil-ai" className="flex flex-col gap-3">
-      <SectionHeader id="hasil-ai" title="Hasil AI">
-        {!readOnly && (
-          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => setConfirm(true)} disabled={running || d.status === "pending"}>
-            Analisis ulang
-          </Button>
-        )}
-      </SectionHeader>
+    <section aria-labelledby="hasil-ai">
       <Card className="flex flex-col gap-5">
+      <CardHeader
+        id="hasil-ai"
+        title="Hasil AI"
+        description="Probabilitas per kategori, dua desimal."
+        action={
+          !readOnly ? (
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => setConfirm(true)} disabled={running || d.status === "pending"}>
+              Analisis ulang
+            </Button>
+          ) : undefined
+        }
+      />
       {running && (
         <Alert tone="pending">
           {d.prediction_job?.trigger === "repredict" ? "Analisis ulang sedang berjalan." : "AI sedang menganalisis rekaman."} Halaman ini diperbarui
@@ -134,10 +140,14 @@ function AiResult({ d, readOnly }: { d: Detection; readOnly: boolean }) {
       )}
       {p ? (
         <>
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-            <ResultBadge label={p.label} large />
-            <span className="tabular text-[40px] leading-[44px] font-bold tracking-[-0.02em]">{formatPercent(p.probabilities[p.label] ?? 0, 2)}</span>
-            <span className="text-sm text-ink-500">keyakinan AI untuk hasil ini</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Ring value={p.probabilities[p.label] ?? 0} tone={labelMeta(p.label).tone} size={88}>
+              <span className="tabular block text-base leading-5 font-bold">{formatPercent(p.probabilities[p.label] ?? 0, 2)}</span>
+            </Ring>
+            <div className="flex flex-col gap-1.5">
+              <ResultBadge label={p.label} large />
+              <span className="text-[13px] text-ink-500">keyakinan AI untuk hasil ini</span>
+            </div>
           </div>
           <ProbabilityBars probabilities={p.probabilities} decimals={2} />
           <WindowTable p={p} />
@@ -197,7 +207,7 @@ function PredictionHistory({ d }: { d: Detection }) {
   const history = usePredictions(d.id, d.prediction?.id);
   return (
     <Card className="flex flex-col gap-3">
-      <h2 className="m-0 text-h3">Riwayat hasil AI</h2>
+      <CardHeader title="Riwayat hasil AI" description="Analisis ulang menambah baris baru; hasil lama tetap tersimpan." />
       {history.isPending ? (
         <Spinner />
       ) : history.isError ? (
@@ -219,7 +229,6 @@ function PredictionHistory({ d }: { d: Detection }) {
           ))}
         </ol>
       )}
-      <p className="m-0 text-sm text-ink-500">Analisis ulang menambah baris baru; hasil lama tetap tersimpan.</p>
     </Card>
   );
 }
@@ -229,7 +238,7 @@ function VerificationHistory({ d }: { d: Detection }) {
   const history = useVerifications(d.id, d.verification.verification_id ?? d.verification.status);
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="m-0 text-h3">Riwayat verifikasi</h3>
+      <h3 className="m-0 text-sm font-semibold">Riwayat verifikasi</h3>
       {history.isPending ? (
         <Spinner />
       ) : history.isError ? (
@@ -370,7 +379,7 @@ function ReadOnlyReview({ d }: { d: Detection }) {
         </p>
       )}
       <div className="flex flex-col gap-1">
-        <h3 className="m-0 text-h3">Catatan untuk pasien</h3>
+        <h3 className="m-0 text-sm font-semibold">Catatan untuk pasien</h3>
         {d.doctor_note ? (
           <>
             <p className="m-0 text-sm text-ink-500">{formatDateTime(d.doctor_note.updated_at)}</p>
@@ -429,11 +438,13 @@ export function ReviewPage() {
               Ke formulir verifikasi
             </a>
           )}
-          <section aria-labelledby="rekaman" className="flex flex-col gap-3">
-            <SectionHeader id="rekaman" title="Rekaman">
-              <p className="m-0 text-sm text-ink-500 max-md:hidden">Spasi memutar atau menjeda; panah kiri dan kanan melompat 5 detik.</p>
-            </SectionHeader>
-            <Card padding="p-5 max-sm:p-3">
+          <section aria-labelledby="rekaman">
+            <Card className="flex flex-col gap-4">
+            <CardHeader
+              id="rekaman"
+              title="Rekaman"
+              description={<span className="max-md:hidden">Spasi memutar atau menjeda; panah kiri dan kanan melompat 5 detik.</span>}
+            />
             <AudioPlayer
               url={d.audio_url}
               sourceKey={d.id}
@@ -449,7 +460,7 @@ export function ReviewPage() {
         <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-4 lg:sticky lg:top-6">
           <Card className="flex scroll-mt-20 flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="verifikasi" tabIndex={-1} className="m-0 scroll-mt-20 text-h2 outline-none">
+              <h2 id="verifikasi" tabIndex={-1} className="m-0 scroll-mt-20 text-lg leading-7 font-semibold outline-none">
                 Verifikasi
               </h2>
               <VerificationBadge verified={d.verification.status === "verified"} short />

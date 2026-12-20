@@ -28,7 +28,9 @@ describe("patient result", () => {
     // The disclaimer follows the result panel directly.
     expect(panel.nextElementSibling).toHaveTextContent(DISCLAIMER);
     expect(screen.getByText("Mohon datang ke poli jantung minggu ini.")).toBeInTheDocument();
-    expect(screen.getByText("91%")).toBeInTheDocument();
+    // Whole percentages for patients: in the confidence ring and in the bars.
+    expect(within(panel).getByText("91%")).toBeInTheDocument();
+    expect(screen.getAllByText("91%")).toHaveLength(2);
     expect(screen.queryByText("91,23%")).toBeNull();
     expect(screen.getByText("1.0.0")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Putar rekaman" })).toBeEnabled());

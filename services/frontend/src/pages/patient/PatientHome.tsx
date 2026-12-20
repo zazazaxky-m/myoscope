@@ -1,13 +1,16 @@
-import { Clock3, Shirt, VolumeX } from "lucide-react";
+import { ArrowRight, Clock3, Shirt, VolumeX } from "lucide-react";
 import { Link } from "react-router";
-import { PatientDetectionList } from "../../components/PatientDetectionList";
+import { clock, PatientDetectionList, ResultTile } from "../../components/PatientDetectionList";
 import { UploadPanel } from "../../components/UploadPanel";
+import { DetectionBadge, VerificationBadge } from "../../components/ui/Badge";
 import { Alert, Disclaimer, EmptyState, Spinner } from "../../components/ui/Feedback";
-import { SectionHeader } from "../../components/ui/Layout";
+import { Card, CardHeader, PageHeader } from "../../components/ui/Layout";
 import { useUser } from "../../lib/auth";
 import { errorMessage } from "../../lib/errors";
+import { formatDate } from "../../lib/format";
+import { labelMeta } from "../../lib/labels";
 import { useDetections, useStats } from "../../lib/queries";
-import type { Stats } from "../../lib/types";
+import type { Detection, Stats } from "../../lib/types";
 
 const TIPS = [
   { icon: VolumeX, title: "Tempat tenang", text: "Matikan kipas dan TV, dan jangan bicara saat merekam." },
@@ -15,9 +18,8 @@ const TIPS = [
   { icon: Clock3, title: "20–30 detik", text: "Paling sedikit 3 detik; 20–30 detik paling baik." },
 ];
 
-/** One plain sentence instead of a row of number tiles. */
 function summary(s: Stats): string {
-  if (s.total === 0) return "Belum ada rekaman. Unggah rekaman pertama Anda di bawah.";
+  if (s.total === 0) return "Belum ada rekaman. Mulai dengan mengunggah rekaman pertama Anda.";
   const parts = [`Anda punya ${s.total} rekaman.`];
   const waiting = s.unverified - s.pending - s.failed;
   if (s.pending > 0) parts.push(`${s.pending} masih dianalisis.`);
@@ -26,58 +28,108 @@ function summary(s: Stats): string {
   return parts.join(" ");
 }
 
+function LatestResult({ d }: { d: Detection }) {
+  const meta = d.prediction ? labelMeta(d.prediction.label) : null;
+  return (
+    <Card className="flex flex-col gap-4">
+      <CardHeader title="Hasil terakhir" description={`${formatDate(d.created_at)}, pukul ${clock(d.created_at)}`} />
+      <div className="flex items-center gap-3">
+        <ResultTile d={d} />
+        <div className="flex flex-wrap gap-2">
+          <DetectionBadge detection={d} />
+          {d.status === "completed" && <VerificationBadge verified={d.verification.status === "verified"} />}
+        </div>
+      </div>
+      {meta && <p className="m-0 text-sm text-ink-700">{meta.headline}</p>}
+      <Link to={`/pasien/hasil/${d.id}`} className="inline-flex items-center gap-1.5 self-start text-sm">
+        Buka hasil <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2} />
+      </Link>
+    </Card>
+  );
+}
+
+/** The last results as a row of small tiles, oldest on the left: a pattern at a glance. */
+function ResultStrip({ items }: { items: Detection[] }) {
+  const ordered = [...items].reverse();
+  return (
+    <Card className="flex flex-col gap-3">
+      <CardHeader title="Pola hasil" description={`${items.length} rekaman terakhir, dari yang terlama`} />
+      <ol className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        {ordered.map((d) => (
+          <li key={d.id}>
+            <Link to={`/pasien/hasil/${d.id}`} className="block rounded-sm" title={`${formatDate(d.created_at)}: ${d.prediction ? labelMeta(d.prediction.label).text : "belum ada hasil"}`}>
+              <ResultTile d={d} size="sm" />
+              <span className="sr-only">
+                {formatDate(d.created_at)}: {d.prediction ? labelMeta(d.prediction.label).text : d.status === "failed" ? "tidak bisa dianalisis" : "sedang dianalisis"}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
 export function PatientHome() {
   const user = useUser();
   const stats = useStats();
-  const recent = useDetections({ limit: 5 });
+  const recent = useDetections({ limit: 10 });
   const firstName = user.full_name.split(/\s+/)[0] ?? user.full_name;
+  const items = recent.data?.items ?? [];
 
   return (
     <>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="m-0 text-h1 tracking-[-0.02em] max-sm:text-[26px] max-sm:leading-[34px]">Halo, {firstName}</h1>
-        <p className="m-0 min-h-6 text-ink-700">{stats.data ? summary(stats.data) : " "}</p>
+      <PageHeader title={`Halo, ${firstName}`} subtitle={stats.data ? summary(stats.data) : " "} />
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card className="flex min-w-0 flex-col gap-4">
+          <CardHeader id="unggah" title="Unggah rekaman baru" description="Hasil awal AI muncul dalam beberapa detik, lalu dokter meninjaunya." />
+          <UploadPanel resultPath={(id) => `/pasien/hasil/${id}`} />
+        </Card>
+        <div className="flex flex-col gap-5">
+          {items[0] && <LatestResult d={items[0]} />}
+          {items.length > 1 && <ResultStrip items={items} />}
+          <Card className="flex flex-col gap-4">
+            <CardHeader title="Agar rekaman jelas" />
+            <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
+              {TIPS.map((t) => (
+                <li key={t.title} className="grid grid-cols-[32px_1fr] gap-x-3">
+                  <span className="row-span-2 grid size-8 place-items-center rounded-sm bg-primary-50 text-primary-600">
+                    <t.icon aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
+                  </span>
+                  <span className="text-sm font-semibold">{t.title}</span>
+                  <span className="text-[13px] leading-5 text-ink-700">{t.text}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
       </div>
 
-      <section aria-labelledby="unggah" className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <h2 id="unggah" className="m-0 text-xl leading-7 font-bold">
-            Unggah rekaman baru
-          </h2>
-          <UploadPanel resultPath={(id) => `/pasien/hasil/${id}`} />
+      <Card padding="p-0" className="overflow-hidden">
+        <div className="px-5 pt-4 pb-3 max-sm:px-4">
+          <CardHeader
+            id="terakhir"
+            title="Rekaman terakhir"
+            action={recent.data && recent.data.total > 5 ? <Link to="/pasien/riwayat" className="text-sm">Lihat semua ({recent.data.total})</Link> : undefined}
+          />
         </div>
-        <aside aria-labelledby="tips" className="flex flex-col gap-4 lg:border-l lg:border-border-subtle lg:pt-11 lg:pl-8">
-          <h3 id="tips" className="m-0 text-h3">
-            Agar rekaman jelas
-          </h3>
-          <ul className="m-0 flex list-none flex-col gap-4 p-0">
-            {TIPS.map((t) => (
-              <li key={t.title} className="grid grid-cols-[20px_1fr] gap-x-3">
-                <t.icon aria-hidden="true" className="mt-0.5 size-5 text-primary-600" strokeWidth={1.75} />
-                <span className="font-semibold">{t.title}</span>
-                <span className="col-start-2 text-[15px] text-ink-700">{t.text}</span>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </section>
-
-      <section aria-labelledby="terakhir" className="flex flex-col gap-4">
-        <SectionHeader id="terakhir" title="Rekaman terakhir">
-          {recent.data && recent.data.total > 5 && <Link to="/pasien/riwayat">Lihat semua ({recent.data.total})</Link>}
-        </SectionHeader>
         {recent.isPending ? (
-          <Spinner />
-        ) : recent.isError ? (
-          <Alert tone="error">{errorMessage(recent.error)}</Alert>
-        ) : recent.data.items.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border-control">
-            <EmptyState title="Belum ada rekaman">Hasilnya akan muncul di sini setelah Anda mengunggah rekaman.</EmptyState>
+          <div className="px-5">
+            <Spinner />
           </div>
+        ) : recent.isError ? (
+          <div className="px-5 pb-5">
+            <Alert tone="error">{errorMessage(recent.error)}</Alert>
+          </div>
+        ) : items.length === 0 ? (
+          <EmptyState title="Belum ada rekaman">Hasilnya akan muncul di sini setelah Anda mengunggah rekaman.</EmptyState>
         ) : (
-          <PatientDetectionList items={recent.data.items} />
+          <div className="border-t border-border-subtle">
+            <PatientDetectionList items={items.slice(0, 5)} />
+          </div>
         )}
-      </section>
+      </Card>
 
       <Disclaimer />
     </>

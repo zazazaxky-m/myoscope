@@ -1,9 +1,9 @@
 import {
-  Activity,
   BrainCircuit,
   FileAudio,
   History,
   House,
+  LayoutDashboard,
   ListChecks,
   LogOut,
   Menu,
@@ -67,88 +67,7 @@ function RouteFocus() {
   return null;
 }
 
-// ------------------------------------------------------------------ patient
-
-export function PatientLayout() {
-  const user = useUser();
-  const logout = useLogout();
-  const { pathname } = useLocation();
-  // A result belongs to the history section.
-  const inResult = pathname.startsWith("/pasien/hasil/");
-  const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-16 items-center px-1 text-[15px] font-semibold no-underline transition-colors ${
-      isActive
-        ? "text-primary-700 after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-primary-600 after:content-[''] hover:text-primary-700"
-        : "text-ink-700 hover:text-ink-900"
-    }`;
-  const tab = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-1 flex-col items-center gap-0.5 rounded-sm py-1.5 text-[12px] leading-4 font-semibold no-underline ${
-      isActive ? "bg-primary-100 text-primary-700 hover:text-primary-700" : "text-ink-700 hover:text-ink-900"
-    }`;
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <SkipLink />
-      <RouteFocus />
-      <ScrollRestoration />
-      <header className="glass sticky top-0 z-40 border-b">
-        <div className="mx-auto flex h-16 max-w-content-max items-center justify-between gap-4 px-6 max-sm:h-14 max-sm:px-4">
-          <div className="flex items-center gap-10">
-            <Logo to="/pasien" />
-            <nav aria-label="Menu utama" className="flex gap-6 max-sm:hidden">
-              <NavLink to="/pasien" end className={link}>
-                Beranda
-              </NavLink>
-              <NavLink to="/pasien/riwayat" className={({ isActive }) => link({ isActive: isActive || inResult })}>
-                Riwayat
-              </NavLink>
-            </nav>
-          </div>
-          <div className="flex items-center gap-1">
-            <NavLink
-              to="/pasien/akun"
-              className="flex items-center gap-2.5 rounded-sm py-1 pr-3 pl-1 text-[15px] font-semibold text-ink-900 no-underline hover:bg-primary-50 hover:text-ink-900 max-sm:hidden"
-            >
-              <Avatar text={initials(user.full_name)} />
-              <span>{user.full_name}</span>
-            </NavLink>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="inline-flex h-10 items-center gap-2 rounded-sm px-3 text-sm font-semibold text-primary-700 hover:bg-primary-50"
-            >
-              <LogOut aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
-              Keluar
-            </button>
-          </div>
-        </div>
-      </header>
-      <main id="konten" tabIndex={-1} className="flex-1 outline-none">
-        <div className="mx-auto flex max-w-content-max flex-col gap-8 px-6 pt-10 pb-16 max-sm:gap-6 max-sm:px-4 max-sm:pt-6 max-sm:pb-28">
-          <Outlet />
-        </div>
-      </main>
-      {/* Phones: tab bar within thumb reach; content scrolls under it. */}
-      <nav aria-label="Menu bawah" className="glass fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] sm:hidden">
-        <div className="flex gap-1">
-          <NavLink to="/pasien" end className={tab}>
-            <House aria-hidden="true" className="size-5" strokeWidth={1.75} />
-            Beranda
-          </NavLink>
-          <NavLink to="/pasien/riwayat" className={({ isActive }) => tab({ isActive: isActive || inResult })}>
-            <History aria-hidden="true" className="size-5" strokeWidth={1.75} />
-            Riwayat
-          </NavLink>
-          <NavLink to="/pasien/akun" className={tab}>
-            <UserRound aria-hidden="true" className="size-5" strokeWidth={1.75} />
-            Akun
-          </NavLink>
-        </div>
-      </nav>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ doctor and admin
+// ------------------------------------------------------------------ shell (all roles)
 
 interface NavItem {
   to: string;
@@ -156,37 +75,28 @@ interface NavItem {
   icon: LucideIcon;
   end?: boolean;
   count?: number;
+  /** Extra paths that also mark this item active (a result belongs to the history). */
+  alsoActive?: (pathname: string) => boolean;
 }
 
-function useUnverifiedCount(): number | undefined {
-  // Small query just for the menu badge.
-  const { data } = useDetections({ verification_status: "unverified", status: "completed", limit: 1 });
-  return data?.total;
+function navClass(active: boolean): string {
+  return `flex h-9 items-center gap-2.5 rounded-sm border px-2.5 text-sm font-semibold no-underline transition-colors ${
+    active
+      ? "border-border-subtle bg-surface-card text-ink-900 shadow-xs hover:text-ink-900"
+      : "border-transparent text-ink-700 hover:bg-surface-sunken/70 hover:text-ink-900"
+  }`;
 }
 
-function StaffShell({ items, menuLabel }: { items: NavItem[]; menuLabel: string }) {
-  const user = useUser();
-  const logout = useLogout();
-  const location = useLocation();
-  // The menu belongs to the page it was opened on, so navigating closes it.
-  const [openOn, setOpenOn] = useState<string | null>(null);
-  const open = openOn === location.pathname;
-
-  const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-[15px] font-semibold no-underline transition-colors ${
-      isActive
-        ? "bg-primary-50 text-primary-700 before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-primary-600 before:content-[''] hover:text-primary-700"
-        : "text-ink-700 hover:bg-surface-page hover:text-ink-900"
-    }`;
-
-  const nav = (
-    <nav aria-label={menuLabel} className="flex flex-col gap-1">
+function SideNav({ items, label }: { items: NavItem[]; label: string }) {
+  const { pathname } = useLocation();
+  return (
+    <nav aria-label={label} className="flex flex-col gap-0.5">
       {items.map((item) => (
-        <NavLink key={item.to} to={item.to} end={item.end} className={link}>
-          <item.icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
+        <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navClass(isActive || Boolean(item.alsoActive?.(pathname)))}>
+          <item.icon aria-hidden="true" className="size-[18px] shrink-0" strokeWidth={1.75} />
           {item.text}
           {item.count !== undefined && item.count > 0 && (
-            <span className="tabular ml-auto grid h-[22px] min-w-7 place-items-center rounded-full bg-primary-600 px-2 text-[13px] font-bold text-white">
+            <span className="tabular ml-auto rounded-[5px] bg-primary-600 px-1.5 text-xs leading-5 font-bold text-white">
               <span className="sr-only">, </span>
               {item.count}
               <span className="sr-only"> belum ditinjau</span>
@@ -196,78 +106,165 @@ function StaffShell({ items, menuLabel }: { items: NavItem[]; menuLabel: string 
       ))}
     </nav>
   );
+}
 
-  const account = (
-    <div className="flex flex-col gap-1 border-t border-border-subtle pt-3">
-      <NavLink to={`/${user.role === "doctor" ? "dokter" : "admin"}/akun`} className={link}>
-        <Avatar text={initials(user.full_name)} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate text-ink-900">{user.full_name}</span>
-          <span className="text-[13px] font-medium text-ink-500">{ROLE_TEXT[user.role]}</span>
+function AccountBlock() {
+  const user = useUser();
+  const logout = useLogout();
+  const home = homePathFor(user.role);
+  return (
+    <div className="flex items-center gap-2 rounded-sm p-1">
+      <NavLink
+        to={`${home}/akun`}
+        className={({ isActive }) =>
+          `flex min-w-0 flex-1 items-center gap-2.5 rounded-sm p-1.5 no-underline transition-colors ${
+            isActive ? "bg-surface-card shadow-xs" : "hover:bg-surface-sunken/70"
+          }`
+        }
+      >
+        <Avatar text={initials(user.full_name)} size="sm" />
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-sm font-semibold text-ink-900">{user.full_name}</span>
+          <span className="text-xs font-medium text-ink-500">{ROLE_TEXT[user.role]}</span>
         </span>
       </NavLink>
       <button
         type="button"
         onClick={() => void logout()}
-        className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-left text-[15px] font-semibold text-primary-700 hover:bg-surface-page"
+        aria-label="Keluar"
+        title="Keluar"
+        className="grid size-9 shrink-0 place-items-center rounded-sm text-ink-700 transition-colors hover:bg-surface-sunken/70 hover:text-ink-900"
       >
-        <LogOut aria-hidden="true" className="size-5" strokeWidth={1.75} />
-        Keluar
+        <LogOut aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
       </button>
     </div>
   );
+}
+
+function Shell({ items, label, mobileTabs }: { items: NavItem[]; label: string; mobileTabs?: boolean }) {
+  const user = useUser();
+  const logout = useLogout();
+  const location = useLocation();
+  // The phone menu belongs to the page it was opened on, so navigating closes it.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === location.pathname;
+  const home = homePathFor(user.role);
 
   return (
-    <div className="flex min-h-dvh max-lg:flex-col">
+    <div className="flex min-h-dvh max-lg:flex-col max-lg:bg-surface-card">
       <SkipLink />
       <RouteFocus />
       <ScrollRestoration />
-      {/* Desktop: sidebar */}
-      <aside className="sticky top-0 flex h-dvh w-[264px] shrink-0 flex-col gap-8 border-r border-border-subtle bg-surface-card px-3 py-5 max-lg:hidden">
-        <div className="px-3">
-          <Logo to={homePathFor(user.role)} />
+
+      {/* Desktop: sidebar on the page colour, content on a white canvas next to it */}
+      <aside aria-label="Navigasi" className="sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col gap-6 px-3 pt-5 pb-3 max-lg:hidden">
+        <div className="px-2.5">
+          <Logo to={home} />
         </div>
-        {nav}
-        <div className="mt-auto">{account}</div>
+        <SideNav items={items} label={label} />
+        <div className="mt-auto border-t border-border-subtle pt-2">
+          <AccountBlock />
+        </div>
       </aside>
-      {/* Small screens: top bar with a menu button; content scrolls under it */}
+
+      {/* Phones and tablets: top bar */}
       <header className="glass sticky top-0 z-40 border-b lg:hidden">
-        <div>
-          <div className="flex h-14 items-center justify-between gap-3 pr-2 pl-4">
-            <Logo to={homePathFor(user.role)} />
+        <div className="flex h-14 items-center justify-between gap-3 pr-2 pl-4">
+          <Logo to={home} />
+          {mobileTabs ? (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex h-10 items-center gap-2 rounded-sm px-3 text-sm font-semibold text-ink-700 hover:bg-surface-sunken/70"
+            >
+              <LogOut aria-hidden="true" className="size-[18px]" strokeWidth={1.75} />
+              Keluar
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => setOpenOn(open ? null : location.pathname)}
               aria-expanded={open}
-              aria-controls="menu-staf"
-              className="inline-flex h-11 items-center gap-2 rounded-sm px-3 text-[15px] font-semibold text-primary-700 hover:bg-primary-50"
+              aria-controls="menu-hp"
+              className="inline-flex h-10 items-center gap-2 rounded-sm px-3 text-sm font-semibold text-ink-900 hover:bg-surface-sunken/70"
             >
               {open ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
               Menu
             </button>
-          </div>
-          {open && (
-            <div id="menu-staf" className="flex flex-col gap-3 border-t border-border-subtle px-4 py-3">
-              {nav}
-              {account}
-            </div>
           )}
         </div>
+        {open && !mobileTabs && (
+          <div id="menu-hp" className="flex flex-col gap-3 border-t border-border-subtle bg-surface-page px-3 py-3">
+            <SideNav items={items} label={label} />
+            <div className="border-t border-border-subtle pt-2">
+              <AccountBlock />
+            </div>
+          </div>
+        )}
       </header>
-      <main id="konten" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-        <div className="mx-auto flex max-w-content-max flex-col gap-8 px-10 pt-10 pb-16 max-lg:px-6 max-sm:gap-6 max-sm:px-4 max-sm:pt-6 max-sm:pb-10">
-          <Outlet />
-        </div>
-      </main>
+
+      <div className="min-w-0 flex-1 lg:py-2 lg:pr-2">
+        <main
+          id="konten"
+          tabIndex={-1}
+          className="min-h-full bg-surface-card outline-none lg:min-h-[calc(100dvh-16px)] lg:rounded-lg lg:border lg:border-border-subtle lg:shadow-xs"
+        >
+          <div className="mx-auto flex max-w-[1120px] flex-col gap-6 px-8 pt-8 pb-14 max-lg:px-6 max-sm:px-4 max-sm:pt-5 max-sm:pb-28">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+
+      {mobileTabs && (
+        <nav aria-label="Menu bawah" className="glass fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] lg:hidden">
+          <div className="flex gap-1">
+            {items.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `flex flex-1 flex-col items-center gap-0.5 rounded-sm py-1.5 text-xs leading-4 font-semibold no-underline ${
+                    isActive || item.alsoActive?.(location.pathname) ? "bg-primary-50 text-primary-700 hover:text-primary-700" : "text-ink-700 hover:text-ink-900"
+                  }`
+                }
+              >
+                <item.icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                {item.text}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
+}
+
+export function PatientLayout() {
+  return (
+    <Shell
+      label="Menu pasien"
+      mobileTabs
+      items={[
+        { to: "/pasien", text: "Beranda", icon: House, end: true },
+        { to: "/pasien/riwayat", text: "Riwayat", icon: History, alsoActive: (p) => p.startsWith("/pasien/hasil/") },
+        { to: "/pasien/akun", text: "Akun", icon: UserRound },
+      ]}
+    />
+  );
+}
+
+function useUnverifiedCount(): number | undefined {
+  // Small query just for the menu badge.
+  const { data } = useDetections({ verification_status: "unverified", status: "completed", limit: 1 });
+  return data?.total;
 }
 
 export function DoctorLayout() {
   const unverified = useUnverifiedCount();
   return (
-    <StaffShell
-      menuLabel="Menu dokter"
+    <Shell
+      label="Menu dokter"
       items={[
         { to: "/dokter", text: "Antrean tinjauan", icon: ListChecks, end: true, count: unverified },
         { to: "/dokter/rekaman", text: "Semua rekaman", icon: FileAudio },
@@ -280,10 +277,10 @@ export function DoctorLayout() {
 
 export function AdminLayout() {
   return (
-    <StaffShell
-      menuLabel="Menu admin"
+    <Shell
+      label="Menu admin"
       items={[
-        { to: "/admin", text: "Ringkasan", icon: Activity, end: true },
+        { to: "/admin", text: "Ringkasan", icon: LayoutDashboard, end: true },
         { to: "/admin/dokter", text: "Dokter", icon: Stethoscope },
         { to: "/admin/pasien", text: "Pasien", icon: UserRound },
         { to: "/admin/rekaman", text: "Rekaman", icon: FileAudio },

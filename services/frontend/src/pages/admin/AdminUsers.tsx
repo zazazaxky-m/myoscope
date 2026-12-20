@@ -5,10 +5,10 @@ import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Alert, EmptyState, Spinner } from "../../components/ui/Feedback";
 import { Checkbox, SelectField, TextField } from "../../components/ui/Field";
-import { PageHeader, Pagination } from "../../components/ui/Layout";
+import { Avatar, PageHeader, Pagination } from "../../components/ui/Layout";
 import { useToast } from "../../components/ui/Toast";
 import { errorMessage, fieldErrors } from "../../lib/errors";
-import { formatDate, formatDateTime } from "../../lib/format";
+import { formatDate, formatDateTime, initials } from "../../lib/format";
 import { useAdminUsers, useDeactivateUser, useSaveUser } from "../../lib/queries";
 import type { User } from "../../lib/types";
 import { useDebounced } from "../doctor/DoctorPatients";
@@ -30,12 +30,12 @@ const EMPTY_DOCTOR: DoctorForm = { full_name: "", email: "", password: "", phone
 
 function StatusPill({ active }: { active: boolean }) {
   return active ? (
-    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border-control bg-surface-card px-2.5 text-sm font-semibold text-primary-700">
-      <CircleCheck aria-hidden="true" className="size-4" strokeWidth={1.75} /> Aktif
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary-100 bg-primary-50 pr-2.5 pl-2 text-[13px] font-semibold text-primary-700">
+      <CircleCheck aria-hidden="true" className="size-3.5" strokeWidth={2} /> Aktif
     </span>
   ) : (
-    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border-subtle bg-surface-sunken px-2.5 text-sm font-semibold text-ink-700">
-      <CircleSlash aria-hidden="true" className="size-4" strokeWidth={1.75} /> Nonaktif
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border-subtle bg-surface-page pr-2.5 pl-2 text-[13px] font-semibold text-ink-700">
+      <CircleSlash aria-hidden="true" className="size-3.5" strokeWidth={2} /> Nonaktif
     </span>
   );
 }
@@ -229,11 +229,11 @@ export function AdminUsers({ role }: { role: Kind }) {
           </Button>
         }
       />
-      <section aria-label={`Daftar ${noun}`} className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="relative w-[360px] max-sm:w-full">
+      <section aria-label={`Daftar ${noun}`} className="flex flex-col overflow-hidden rounded-md border border-border-subtle bg-surface-card shadow-xs">
+        <div className="flex flex-wrap items-end gap-3 p-4 pb-3.5">
+          <div className="relative w-[340px] max-sm:w-full">
             <TextField label={`Cari ${noun}`} type="search" placeholder="Nama atau email" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
-            <Search aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 size-5 text-ink-500" strokeWidth={1.75} />
+            <Search aria-hidden="true" className="pointer-events-none absolute bottom-[11px] left-3 size-[18px] text-ink-500 max-sm:bottom-[13px]" strokeWidth={1.75} />
           </div>
           <div className="w-[200px] max-sm:w-full">
             <SelectField label="Status" value={active} onChange={(e) => setParam("status", e.target.value)}>
@@ -244,41 +244,50 @@ export function AdminUsers({ role }: { role: Kind }) {
           </div>
         </div>
         {list.isPending ? (
-          <Spinner />
+          <div className="px-4">
+            <Spinner />
+          </div>
         ) : list.isError ? (
-          <Alert tone="error">{errorMessage(list.error)}</Alert>
+          <div className="px-4 pb-4">
+            <Alert tone="error">{errorMessage(list.error)}</Alert>
+          </div>
         ) : list.data.items.length === 0 ? (
           <EmptyState title={`Tidak ada ${noun}`} />
         ) : (
           <>
-            <div className="relative overflow-x-auto rounded-md border border-border-subtle bg-surface-card">
+            <div className="relative overflow-x-auto border-t border-border-subtle">
               <table className="w-full min-w-[760px] border-collapse text-sm">
                 <caption className="sr-only">{role === "doctors" ? "Dokter" : "Pasien"}</caption>
                 <thead>
-                  <tr className="bg-surface-page text-left text-ink-700">
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                  <tr className="bg-surface-page">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       Nama
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       {role === "doctors" ? "STR / spesialisasi" : "Tanggal lahir"}
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       Login terakhir
                     </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       Status
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    <th scope="col" className="border-b border-border-subtle px-4 py-2.5 text-right text-[13px] font-semibold whitespace-nowrap text-ink-500">
                       <span className="sr-only">Aksi</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.data.items.map((u) => (
-                    <tr key={u.id} className="border-t border-border-subtle hover:bg-surface-page">
+                    <tr key={u.id} className="border-b border-border-subtle transition-colors last:border-b-0 hover:bg-surface-page">
                       <td className="px-4 py-3">
-                        <span className="block font-bold">{u.full_name}</span>
-                        <span className="text-[13px] text-ink-500">{u.email}</span>
+                        <span className="flex items-center gap-3">
+                          <Avatar text={initials(u.full_name)} size="sm" />
+                          <span className="flex flex-col">
+                            <span className="font-semibold text-ink-900">{u.full_name}</span>
+                            <span className="text-[13px] text-ink-500">{u.email}</span>
+                          </span>
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         {role === "doctors" ? (

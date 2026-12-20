@@ -104,7 +104,8 @@ describe("logout", () => {
     ]);
     const { router } = renderApp("/pasien/riwayat");
     await screen.findByRole("heading", { name: "Riwayat", level: 1 });
-    await userEvent.click(screen.getByRole("button", { name: "Keluar" }));
+    // Desktop sidebar and phone top bar both have one; only one is visible at a time.
+    await userEvent.click(screen.getAllByRole("button", { name: "Keluar" })[0]!);
     await screen.findByRole("heading", { name: "Masuk ke Myoscope" });
     expect(router.state.location.pathname).toBe("/masuk");
     expect(router.state.location.search).toBe("");

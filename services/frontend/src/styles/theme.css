@@ -93,6 +93,8 @@
   --radius-full: 999px;
 
   /* shadows */
+  --shadow-xs: 0 1px 2px rgba(16,42,46,0.06);
+  --shadow-raised: 0 1px 2px rgba(16,42,46,0.05), 0 12px 40px -12px rgba(16,42,46,0.22);
   --shadow-card: 0 1px 2px rgba(16,42,46,0.06), 0 1px 3px rgba(16,42,46,0.08);
   --shadow-dialog: 0 12px 32px rgba(16,42,46,0.18), 0 2px 6px rgba(16,42,46,0.10);
 
@@ -100,8 +102,8 @@
   --blur-glass: 18px;
 
   /* sizes */
-  --spacing-control-h: 44px;
-  --spacing-control-h-sm: 36px;
+  --spacing-control-h: 40px;
+  --spacing-control-h-sm: 32px;
   --container-content-max: 1200px;
   --container-reading-max: 680px;
 }

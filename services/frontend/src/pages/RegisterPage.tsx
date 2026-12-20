@@ -94,7 +94,15 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthShell title="Daftar sebagai pasien" subtitle="Akun pasien untuk mengunggah rekaman dan melihat hasil.">
+    <AuthShell
+      title="Daftar sebagai pasien"
+      subtitle="Untuk mengunggah rekaman dan melihat hasilnya."
+      footer={
+        <p className="m-0">
+          Sudah punya akun? <Link to="/masuk">Masuk</Link>
+        </p>
+      }
+    >
       {error && <Alert tone="error">{error}</Alert>}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <TextField label="Nama lengkap" autoComplete="name" required value={form.full_name} onChange={set("full_name")} error={errors.full_name} />
@@ -127,7 +135,7 @@ export function RegisterPage() {
             <option value="male">Laki-laki</option>
           </SelectField>
         </div>
-        <fieldset className="m-0 flex flex-col gap-3 rounded-md border border-border-subtle p-4">
+        <fieldset className="m-0 flex flex-col gap-3 rounded-md border border-border-subtle bg-surface-page p-4">
           <legend className="px-1 text-label text-ink-700">Persetujuan</legend>
           <Checkbox checked={consent} onChange={(e) => setConsent(e.target.checked)} error={errors.consent}>
             Saya menyetujui pemrosesan data kesehatan saya (rekaman suara jantung dan hasil analisis) oleh Myoscope dan dokter, sesuai{" "}
@@ -144,9 +152,6 @@ export function RegisterPage() {
           Buat akun
         </Button>
       </form>
-      <p className="m-0 text-[15px] text-ink-700">
-        Sudah punya akun? <Link to="/masuk">Masuk</Link>
-      </p>
     </AuthShell>
   );
 }

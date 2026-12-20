@@ -31,6 +31,9 @@ so on `127.0.0.1` the player cannot load recordings.
 
 The first admin account is created from `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` in `.env`.
 
+## Deploy
+
+
 ## Tests
 
 ```bash

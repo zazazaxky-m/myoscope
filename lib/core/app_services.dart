@@ -12,6 +12,7 @@ import '../services/bluetooth/platform_bluetooth_audio_service.dart';
 import '../services/inference/litert_inference_service.dart';
 import '../services/inference/local_analysis_service.dart';
 import '../services/inference/local_inference_service.dart';
+import '../services/playback/android_recording_player.dart';
 import '../services/playback/recording_player.dart';
 import '../services/recording/audio_recorder.dart';
 import 'config/app_config.dart';
@@ -69,7 +70,11 @@ class AppServices {
         stdMode: AppConfig.featureStdMode,
       ),
       backend: backend,
-      player: JustAudioRecordingPlayer(),
+      // Android: native player that targets the phone speaker, because
+      // media would otherwise follow the Bluetooth earbuds.
+      player: Platform.isAndroid
+          ? AndroidRecordingPlayer()
+          : JustAudioRecordingPlayer(),
       audioIsMock: false,
       inferenceIsMock: false,
       backendIsMock: true,

@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.myoscope.myoscope"
-    compileSdk = flutter.compileSdkVersion
+    // Some plugin dependencies require compiling against API 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

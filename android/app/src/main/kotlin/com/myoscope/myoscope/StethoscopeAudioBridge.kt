@@ -108,8 +108,6 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
             override fun onCancel(arguments: Any?) { eventsSink = null }
         })
         openHeadsetProxy()
-        val filter = IntentFilter(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
-        ContextCompat.registerReceiver(context, headsetReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     // ------------------------------------------------------------------ API
@@ -527,6 +525,12 @@ class StethoscopeAudioBridge(private val context: Context, messenger: BinaryMess
             if (running) captureFailed("The stethoscope disconnected")
             eventsSink?.success(mapOf("type" to "disconnected"))
         }
+    }
+
+    // Declared after headsetReceiver: Kotlin initialises in file order.
+    init {
+        val filter = IntentFilter(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+        ContextCompat.registerReceiver(context, headsetReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     fun dispose() {

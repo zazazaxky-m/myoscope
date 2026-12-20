@@ -28,6 +28,7 @@ services:
       S3_BUCKET: ${S3_BUCKET:-myoscope-audio}
       CORS_ALLOWED_ORIGIN_REGEX: ${CORS_ALLOWED_ORIGIN_REGEX:-}
       GATEWAY_HSTS: ${GATEWAY_HSTS:-}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
     networks: [edge]
     tmpfs: [/tmp]
     depends_on:

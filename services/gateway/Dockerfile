@@ -7,11 +7,13 @@ RUN rm -f /etc/nginx/conf.d/default.conf \
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY snippets/ /etc/nginx/snippets/
 COPY templates/ /etc/nginx/templates/
+COPY --chmod=755 entrypoint/25-trusted-proxies.sh /docker-entrypoint.d/25-trusted-proxies.sh
 # Only these variables are substituted into the templates; nginx's own $variables are left alone.
 ENV NGINX_ENVSUBST_FILTER="^(S3_BUCKET|CORS_ALLOWED_ORIGIN_REGEX|GATEWAY_HSTS)$" \
     S3_BUCKET=myoscope-audio \
     CORS_ALLOWED_ORIGIN_REGEX="" \
-    GATEWAY_HSTS=""
+    GATEWAY_HSTS="" \
+    TRUSTED_PROXY_CIDRS=""
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

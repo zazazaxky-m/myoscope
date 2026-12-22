@@ -70,6 +70,9 @@ file differs (sha256) from both models in the `MyoScopeAlert` repository.
 
 **Preprocessing** (from `RecorderViewModel.kt`, ported to Dart):
 
+- `LiveMonitor.kt` filter first (25–100 Hz band-pass, gain, soft clip,
+  smoothing), on a copy: the legacy app recorded filtered audio, so its model
+  read that. The WAV and the upload stay original.
 - TarsosDSP 2.4 MFCC: frame 2048, hop 1024, 13 coefficients, 128 mel filters,
   300–3000 Hz, Hamming window. Coefficient 0 dropped; 12 per frame until 532
   values (45 frames, the first 2.94 s).
@@ -79,7 +82,7 @@ file differs (sha256) from both models in the `MyoScopeAlert` repository.
 - Z-score, clip to ±4.
 - Checked against an independent NumPy implementation
   (`tool/legacy_mfcc_reference.py`): features agree within 1e-3, model output
-  0.44732 on the test signal.
+  0.44732 on the unfiltered test signal. The filter is checked the same way.
 
 **Changed on purpose:**
 
@@ -93,7 +96,7 @@ file differs (sha256) from both models in the `MyoScopeAlert` repository.
 | M1 | Is `> 0.5` = MI correct? The app follows the legacy app ("MI Detected" above 0.5, else "Normal") but words it as a first indication |
 | M2 | Threshold, and whether it was calibrated |
 | M3 | Standard deviation: population (`RecorderViewModel`) or sample, N−1 (`DoctorDetectionDetailViewModel`)? The app uses population; both are implemented (`StdMode`) |
-| M4 | Was the model trained on filtered (playback) audio, as the legacy app recorded? If so, should the app filter before inference, or should the model be retrained on original audio? |
+| M4 | Was the model trained on filtered (playback) audio, as the legacy app recorded? The app now filters a copy before inference to match the legacy app. If it was trained on original audio, set `legacyFilter: false` |
 | M5 | Is only the first 2.94 s meant to be used, or should longer recordings be windowed? |
 | M6 | Expected audio rate: 16 kHz, or was training data at another rate? |
 

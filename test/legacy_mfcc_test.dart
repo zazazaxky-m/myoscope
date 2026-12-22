@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myoscope/services/inference/legacy_filter.dart';
 import 'package:myoscope/services/inference/legacy_mfcc.dart';
 import 'package:myoscope/services/recording/wav.dart';
 
@@ -40,6 +41,21 @@ void main() {
       }
     });
   }
+
+  test('the legacy filter matches the reference and keeps its input', () {
+    final before = Int16List.fromList(samples);
+    final filtered = applyLegacyFilter(samples);
+    expect(samples, before);
+    expect(
+      [for (var i = 0; i < filtered.length; i += 100) filtered[i]],
+      expected['filtered_every_100th'],
+    );
+    final features = extractLegacyFeatures(filtered);
+    final reference = list('features_filtered_population_std');
+    for (var i = 0; i < 532; i++) {
+      expect(features[i], closeTo(reference[i], 1e-3), reason: 'feature $i');
+    }
+  });
 
   test('rejects audio shorter than the model window', () {
     expect(

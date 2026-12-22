@@ -4,6 +4,8 @@ Reproduces TarsosDSP 2.4 (Dec 2016) MFCC as used by RecorderViewModel.kt:
 frame 2048, hop 1024, Hamming, 128 mel filters 300-3000 Hz, 13 coeffs,
 skip coeff 0, collect 532, z-score (population or sample std), clip +-4.
 Includes the 2.4 filter-bank indexing (centerFrequencies[i-1] = ...).
+Also reproduces the LiveMonitor.kt filter the legacy app applied before
+recording, in 32-bit float.
 
 Usage: python -I tool/legacy_mfcc_reference.py <model.tflite> <out_dir>
 """
@@ -102,6 +104,31 @@ def features(samples, c, std_kind):
     return np.clip((a - mean) / std, -CLIP, CLIP).astype(f32), collected
 
 
+def legacy_filter(pcm):
+    one, two = f32(1), f32(2)
+    pi, dt = f32(math.pi), one / f32(SR)
+    rc_low, rc_high = one / (two * pi * f32(100)), one / (two * pi * f32(25))
+    a_low, a_high = dt / (rc_low + dt), rc_high / (rc_high + dt)
+    knee, keep, take, full = f32(0.6), f32(0.85), f32(0.15), f32(32767)
+    lp1 = hp1 = in1 = lp2 = hp2 = in2 = f32(0)
+    prev = 0
+    out = np.empty(len(pcm), dtype="<i2")
+    for n, s in enumerate(pcm):
+        lp1 = lp1 + a_low * (f32(s) - lp1)
+        hp1 = a_high * (hp1 + lp1 - in1)
+        in1 = lp1
+        lp2 = lp2 + a_low * (hp1 - lp2)
+        hp2 = a_high * (hp2 + lp2 - in2)
+        in2 = lp2
+        x = f32(max(-32768, min(32767, int(hp2 * two)))) * f32(8) / full
+        if abs(x) > knee:
+            k = knee if x > 0 else -knee
+            x = k + (x - k) / (one + (x - k) * (x - k))
+        prev = int(f32(prev) * keep + f32(int(x * full)) * take)
+        out[n] = max(-32768, min(32767, prev))
+    return out
+
+
 def main():
     model_path, out_dir = sys.argv[1], sys.argv[2]
     rng = np.random.RandomState(42)
@@ -120,6 +147,9 @@ def main():
     pop, raw = features(samples, c, "population")
     smp, _ = features(samples, c, "sample")
 
+    filtered = legacy_filter(pcm)
+    fpop, _ = features(filtered.astype(np.float64) / 32767.0, c, "population")
+
     from ai_edge_litert.interpreter import Interpreter
     it = Interpreter(model_path=model_path)
     it.allocate_tensors()
@@ -136,6 +166,9 @@ def main():
         "features_sample_std": [float(v) for v in smp],
         "model_output_population_std": run(pop),
         "model_output_sample_std": run(smp),
+        "filtered_every_100th": [int(v) for v in filtered[::100]],
+        "features_filtered_population_std": [float(v) for v in fpop],
+        "model_output_filtered_population_std": run(fpop),
     }, open(f"{out_dir}/legacy_mfcc_expected.json", "w"), indent=1)
     print("centers", c[:4], c[-4:], "out", run(pop), run(smp))
 

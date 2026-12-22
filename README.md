@@ -52,7 +52,9 @@ Based on the legacy MyoScope Android app (reference only, not modified):
    incrementally to a WAV file. Unlike the legacy app, the filtered playback
    signal is never recorded. Only the latest recording is kept on the phone.
 4. **Replay** of the finished recording.
-5. **Local AI.** After the recording is saved: legacy MFCC features (532
+5. **Local AI.** After the recording is saved, a copy of the audio goes
+   through the legacy filter, as the legacy app's model always read filtered
+   audio; the WAV and the upload stay original. Then legacy MFCC features (532
    values, from the first ~2.94 s) are computed off the UI thread, then
    `model.tflite` runs via LiteRT. Recordings shorter than 2.94 s fail with a
    clear message instead of being zero-padded. As in the legacy app, an
@@ -170,9 +172,11 @@ ios/Runner/StethoscopeAudioBridge.swift AVAudioSession HFP capture + playback
 - One phone is one patient on the server. Uninstalling the app or clearing its
   data loses the account; the next consent creates a new one.
 - The server model does not detect MI, and the local model cannot recognise a
-  bad recording: noise often comes out as "Terindikasi MI".
-- The model was trained on the legacy app's filtered recordings, while this
-  app feeds it the original audio. Its output may differ; see the specs.
+  bad recording. With the legacy filter, all noise and music we tried came out
+  as "Tidak terindikasi MI", and pure silence as "Terindikasi MI". Whether real
+  MI is detected is unknown: we have no MI recordings.
+- It is not confirmed that the model was trained on filtered audio; see M4 in
+  the specs.
 - iOS cannot list paired Bluetooth devices or force SCO like Android; it
   offers the Bluetooth HFP inputs the system currently exposes.
 - No automatic reconnect after a disconnect.

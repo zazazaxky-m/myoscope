@@ -62,8 +62,24 @@ void main() {
     );
   });
 
-  test('end to end on the fixture WAV matches the Python reference', () async {
-    final analysis = LocalAnalysisService(inference: service);
+  test('filters a copy of the audio like the legacy app by default', () async {
+    final prediction =
+        await LocalAnalysisService(inference: service).analyze(RecordingInfo(
+      path: 'test/fixtures/legacy_mfcc_vector.wav',
+      format: PcmFormat.legacyDefault,
+      dataBytes: 0,
+      recordedAt: DateTime(2026),
+    ));
+    expect(
+      prediction.rawOutput,
+      closeTo(
+          expected['model_output_filtered_population_std'] as double, 1e-3),
+    );
+  });
+
+  test('unfiltered end to end matches the Python reference', () async {
+    final analysis =
+        LocalAnalysisService(inference: service, legacyFilter: false);
     final prediction = await analysis.analyze(RecordingInfo(
       path: 'test/fixtures/legacy_mfcc_vector.wav',
       format: PcmFormat.legacyDefault,
@@ -80,7 +96,8 @@ void main() {
 
   test('sample-std variant matches the reference too', () async {
     final analysis =
-        LocalAnalysisService(inference: service, stdMode: StdMode.sample);
+        LocalAnalysisService(
+            inference: service, stdMode: StdMode.sample, legacyFilter: false);
     final prediction = await analysis.analyze(RecordingInfo(
       path: 'test/fixtures/legacy_mfcc_vector.wav',
       format: PcmFormat.legacyDefault,

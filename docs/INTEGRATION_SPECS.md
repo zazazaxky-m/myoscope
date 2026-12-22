@@ -1,8 +1,8 @@
 # Integration specifications and legacy findings
 
 What the app is built on, what was taken from the legacy MyoScope projects,
-and what still has to be confirmed. Nothing here has been tested with real
-hardware, a phone or a server.
+and what still has to be confirmed. Nothing here has been tested with the real
+stethoscope.
 
 Legacy sources studied (read only, not modified):
 
@@ -90,7 +90,7 @@ file differs (sha256) from both models in the `MyoScopeAlert` repository.
 
 | # | Question |
 |---|----------|
-| M1 | What does the output mean? Legacy shows `> 0.5` as "MI Detected". The app shows no label until this is confirmed |
+| M1 | Is `> 0.5` = MI correct? The app follows the legacy app ("MI Detected" above 0.5, else "Normal") but words it as a first indication |
 | M2 | Threshold, and whether it was calibrated |
 | M3 | Standard deviation: population (`RecorderViewModel`) or sample, N−1 (`DoctorDetectionDetailViewModel`)? The app uses population; both are implemented (`StdMode`) |
 | M4 | Was the model trained on filtered (playback) audio, as the legacy app recorded? If so, should the app filter before inference, or should the model be retrained on original audio? |
@@ -109,22 +109,28 @@ file differs (sha256) from both models in the `MyoScopeAlert` repository.
 - Security notes: `GET /api/admins` has no auth; files are stored under the
   client-supplied name.
 
-**This app:** `BackendApiService.submitRecording(RecordingSubmission)` plus an
-events stream (processing, result, error). Only a mock exists. No endpoint,
-credential or payload has been invented. There is no login in this app, so
-the legacy patient-token flow cannot be used as is.
+**Current backend** (branch `main`, `https://myoscope.zacky.cloud`, OpenAPI at
+`/api/v1/docs/openapi.json` and `/api/v1/auth/docs/openapi.json`), as used by
+`HttpBackendApiService`:
 
-**To confirm with the backend team:**
+| Step | Call |
+|---|---|
+| Account | `POST /api/v1/auth/register`: random e-mail (`@device.myoscope.invalid`) and password, name, consent. Once per phone, after the consent sheet |
+| Token | `POST /api/v1/auth/login`, 15 minutes; the app logs in again when it expires |
+| Upload | `POST /api/v1/detections`, multipart `file`; 3-120 s, max 20 MB. Answers 201 with `completed`, `pending` or `failed` |
+| Pending | `GET /api/v1/detections/{id}` every 3 s, up to 3 minutes |
+| Retry | If an upload's answer was lost, the app looks for the file's SHA-256 in `GET /api/v1/detections` before sending again |
+
+Labels: `normal` = "Normal", `abnormal` = "Tidak normal", `poor_quality` =
+"Tidak terdeteksi". Unknown codes are shown as they are.
+
+**Open with the backend team:**
 
 | # | Question |
 |---|----------|
-| B1 | Endpoint and environment URLs (HTTPS only) |
-| B2 | Authentication without a login screen: device token, API key issued per install, or something else? Must not be hard-coded |
-| B3 | Upload fields: WAV field name, metadata (recorded time, duration, format, device name, local model output?) |
-| B4 | Does the server run AI? Synchronous result, polling, or push? |
-| B5 | Response format of the analysis result, and which fields may be shown |
-| B6 | Limits: file size, timeouts, retries |
-| B7 | Retention and consent for uploaded heart sounds |
+| B1 | A field for the phone's MI result, so doctors can see it |
+| B2 | MI labels (e.g. STEMI, NSTEMI) for the server model and doctor review |
+| B3 | Should phone accounts be marked as such, and cleaned up when unused? |
 
 ## 5. Platform setup
 

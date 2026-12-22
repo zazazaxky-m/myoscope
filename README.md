@@ -27,13 +27,13 @@ presented as a diagnosis.
 | WAV recording (incremental, original PCM, validated) | Implemented, unit tested |
 | Legacy MFCC preprocessing (Dart port of TarsosDSP 2.4) | Implemented, matches a NumPy reference |
 | Local inference with LiteRT (`model.tflite`) | Implemented, real model tested on Windows host |
-| Replay (play, pause, replay, seek, duration) | Implemented (`just_audio`), not tested on a phone |
-| Android Bluetooth audio bridge (Kotlin, HFP/SCO) | Written, **not compiled or tested**: no Android SDK or device here |
+| Replay (play, pause, replay, seek, duration) | Implemented; tested on one Android phone (native player), iOS (`just_audio`) not tested |
+| Android Bluetooth audio bridge (Kotlin, HFP/SCO) | Tested on one phone with Soundcore R50i earbuds, **not with the stethoscope** |
 | iOS Bluetooth audio bridge (Swift, AVAudioSession HFP) | Written, **not compiled or tested**: no Mac or device here |
-| Backend upload | **Mocked**: the API contract is not specified |
+| Backend upload and analysis (`myoscope.zacky.cloud`) | Implemented, unit tested; checked end to end against the live server from one Android phone, with synthetic sound only |
 
-Nothing has been tested with the real stethoscope, a real phone or a real
-server. See [docs/INTEGRATION_SPECS.md](docs/INTEGRATION_SPECS.md) for the
+Nothing has been tested with the real stethoscope or with patients, and the
+accuracy of neither model is known. See [docs/INTEGRATION_SPECS.md](docs/INTEGRATION_SPECS.md) for the
 open questions and the legacy findings.
 
 ## How it works
@@ -55,12 +55,18 @@ Based on the legacy MyoScope Android app (reference only, not modified):
 5. **Local AI.** After the recording is saved: legacy MFCC features (532
    values, from the first ~2.94 s) are computed off the UI thread, then
    `model.tflite` runs via LiteRT. Recordings shorter than 2.94 s fail with a
-   clear message instead of being zero-padded. The raw model output is only
-   shown in debug builds, labelled "Debug only. Not a diagnosis", because its
-   meaning and threshold are unconfirmed.
-6. **Upload** of the WAV (plus the local output, if any) to the backend. This
-   runs even if the local prediction failed.
-7. **Results.** Local and backend results each have their own card, status
+   clear message instead of being zero-padded. As in the legacy app, an
+   output above 0.5 is shown as "Terindikasi MI", otherwise "Tidak terindikasi
+   MI", always as a first indication that a doctor must verify. The raw value
+   is only shown in debug builds.
+6. **Upload** of the WAV to the server, whatever the local result was and even
+   if it failed. The server takes 3 to 120 seconds of audio. There is no login:
+   after the user agrees once, the app creates a random patient account for
+   this phone and keeps it in the Android Keystore / iOS Keychain. Without
+   consent nothing is sent. The server has no field for the local result, so
+   doctors do not see it.
+7. **Server result:** "Normal", "Tidak normal" or "Tidak terdeteksi" (poor
+   recording). Local and backend results each have their own card, status
    and error.
 
 Failures stay separate: a local AI failure keeps the recording and still
@@ -72,7 +78,8 @@ keeps what was recorded so far.
 
 - Flutter 3.50 stable (Dart 3.14), `material_ui`.
 - `flutter_litert` (LiteRT, the successor of `tflite_flutter`),
-  `just_audio`, `path_provider`, `permission_handler`.
+  `just_audio`, `path_provider`, `permission_handler`, `http`, `crypto`,
+  `flutter_secure_storage`.
 - Native audio: Kotlin (`android/.../StethoscopeAudioBridge.kt`) and Swift
   (`ios/Runner/StethoscopeAudioBridge.swift`) behind one MethodChannel /
   EventChannel contract (documented in
@@ -99,7 +106,8 @@ flutter run
 ```
 
 On Android and iOS this uses the real Bluetooth audio bridge and the real
-model; the backend is always mocked for now. To run fully simulated:
+model, and sends recordings to the live server once the user agrees. To run
+fully simulated:
 
 ```
 flutter run --dart-define=MYOSCOPE_MOCK=true
@@ -111,6 +119,9 @@ mock server that uploads nothing. Every simulated part is labelled on screen.
 
 Other settings:
 
+- `--dart-define=MYOSCOPE_MOCK_BACKEND=true` keeps only the server simulated,
+  so Bluetooth tests send nothing.
+- `--dart-define=MYOSCOPE_API_URL=https://...` uses another server.
 - `--dart-define=MYOSCOPE_SHOW_RAW_OUTPUT=true|false` shows or hides the raw
   model output (default: shown in debug builds only).
 
@@ -139,7 +150,7 @@ lib/
     recording/                   WAV helpers, WavFileRecorder, in-memory mock
     playback/                    replay player (just_audio) + simulated
     inference/                   legacy MFCC, LiteRT service, analysis pipeline
-    backend/                     BackendApiService interface + mock
+    backend/                     server client, device account, mock
   presentation/home/             HomeScreen, HomeViewModel, cards
 android/.../StethoscopeAudioBridge.kt   HFP/SCO capture + playback
 ios/Runner/StethoscopeAudioBridge.swift AVAudioSession HFP capture + playback
@@ -155,8 +166,11 @@ ios/Runner/StethoscopeAudioBridge.swift AVAudioSession HFP capture + playback
 
 ## Known limitations
 
-- Native bridges are untested; expect fixes on first device run.
-- Backend upload is a mock until the API contract is agreed.
+- The bridges are untested with the stethoscope, and iOS is untested.
+- One phone is one patient on the server. Uninstalling the app or clearing its
+  data loses the account; the next consent creates a new one.
+- The server model does not detect MI, and the local model cannot recognise a
+  bad recording: noise often comes out as "Terindikasi MI".
 - The model was trained on the legacy app's filtered recordings, while this
   app feeds it the original audio. Its output may differ; see the specs.
 - iOS cannot list paired Bluetooth devices or force SCO like Android; it

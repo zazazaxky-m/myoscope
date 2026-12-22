@@ -22,6 +22,12 @@ class MockBackendApiService implements BackendApiService {
   Stream<BackendEvent> get events => _events.stream;
 
   @override
+  Future<bool> hasConsent() async => true; // nothing leaves the phone
+
+  @override
+  Future<void> giveConsent({String name = ''}) async {}
+
+  @override
   Future<void> submitRecording(RecordingSubmission submission) async {
     _cancelTimers();
     await Future<void>.delayed(uploadDuration);

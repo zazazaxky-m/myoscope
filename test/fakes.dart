@@ -155,6 +155,8 @@ class FakeInferenceService implements LocalInferenceService {
 
 class FakeBackendApiService implements BackendApiService {
   BackendException? submitError;
+  bool consent = true;
+  final List<String> consentNames = [];
   final List<RecordingSubmission> submissions = [];
   final StreamController<BackendEvent> _events =
       StreamController<BackendEvent>.broadcast();
@@ -163,6 +165,15 @@ class FakeBackendApiService implements BackendApiService {
 
   @override
   Stream<BackendEvent> get events => _events.stream;
+
+  @override
+  Future<bool> hasConsent() async => consent;
+
+  @override
+  Future<void> giveConsent({String name = ''}) async {
+    consentNames.add(name);
+    consent = true;
+  }
 
   @override
   Future<void> submitRecording(RecordingSubmission submission) async {

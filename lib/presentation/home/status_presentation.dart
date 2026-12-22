@@ -134,6 +134,46 @@ extension BackendAnalysisStatusPresentation on BackendAnalysisStatus {
       };
 }
 
+/// Display text for a server label. Wording follows the web dashboard.
+({String text, String advice, StatusTone tone}) serverLabelPresentation(
+        String code) =>
+    switch (code) {
+      'normal' => (
+          text: 'Normal',
+          advice: 'Bunyi jantung terdengar sesuai pola normal.',
+          tone: StatusTone.success,
+        ),
+      'abnormal' => (
+          text: 'Tidak normal',
+          advice: 'Bunyi jantung terdengar berbeda dari pola normal. Ini belum '
+              'tentu penyakit tertentu. Bicarakan dengan dokter.',
+          tone: StatusTone.error,
+        ),
+      'poor_quality' => (
+          text: 'Tidak terdeteksi',
+          advice: 'Rekaman kurang jelas untuk dianalisis. Rekam ulang di '
+              'tempat tenang dengan stetoskop menempel mantap di kulit.',
+          tone: StatusTone.pending,
+        ),
+      // A newer server model: show its code rather than guess.
+      _ => (
+          text: code,
+          advice: 'Bicarakan hasil ini dengan dokter.',
+          tone: StatusTone.info,
+        ),
+    };
+
+/// Known labels first, in a fixed order.
+List<MapEntry<String, double>> orderedProbabilities(Map<String, double> p) {
+  const order = ['normal', 'abnormal', 'poor_quality'];
+  return [
+    for (final code in order)
+      if (p[code] case final v?) MapEntry(code, v),
+    for (final e in p.entries)
+      if (!order.contains(e.key)) e,
+  ];
+}
+
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';

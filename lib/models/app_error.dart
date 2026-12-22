@@ -61,6 +61,22 @@ enum AppErrorKind {
     'No connection',
     "Couldn't reach the analysis server. Check your internet connection.",
   ),
+  recordingTooShort(
+    'Recording too short',
+    'The analysis server needs at least 3 seconds. Record again.',
+  ),
+  recordingTooLong(
+    'Recording too long',
+    'The analysis server accepts at most 2 minutes. Record again.',
+  ),
+  serverUnavailable(
+    'Server unavailable',
+    'The analysis server has a problem. The recording is still saved on this phone; try again later.',
+  ),
+  analysisDelayed(
+    'Still being analyzed',
+    'The recording reached the server, but its analysis is taking longer than usual. Check again later.',
+  ),
   uploadFailed(
     'Upload failed',
     "The recording couldn't be uploaded. It is still saved on this phone.",

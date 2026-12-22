@@ -1,18 +1,26 @@
 import 'package:flutter/foundation.dart';
 
-/// An analysis response as returned by the backend.
+/// The server's analysis of one recording.
 ///
-/// The backend response format is not specified yet, so the result is kept as
-/// display-ready label/value pairs in the order the backend sent them. The app
-/// never derives, interprets or adds medical information to these values.
+/// The app shows what the server sent. It never derives, interprets or adds
+/// medical information.
 @immutable
 class AnalysisResult {
   const AnalysisResult({
-    required this.fields,
     required this.receivedAt,
     required this.isMock,
+    this.labelCode,
+    this.probabilities = const {},
+    this.fields = const {},
   });
 
+  /// `normal`, `abnormal`, `poor_quality`, or a code of a newer server model.
+  final String? labelCode;
+
+  /// Probability per label code, 0 to 1.
+  final Map<String, double> probabilities;
+
+  /// Extra display-ready text (used by the mock server).
   final Map<String, String> fields;
   final DateTime receivedAt;
 

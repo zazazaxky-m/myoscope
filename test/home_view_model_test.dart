@@ -155,9 +155,11 @@ void main() {
     });
 
     test('local AI failure does not block the upload', () async {
+      inference.predictError = const LocalInferenceException(
+          LocalInferenceErrorKind.preprocessing, 'bad features');
       await connect();
       await vm.startMonitoring();
-      bluetooth.emitSeconds(1); // shorter than the model needs
+      bluetooth.emitSeconds(3.2);
       await flush();
       await vm.stopMonitoring();
 
@@ -305,6 +307,71 @@ void main() {
       expect(vm.localPrediction, isNull);
       expect(vm.backendResult, isNull);
       expect(vm.localStatus, LocalAnalysisStatus.waiting);
+    });
+
+    Future<void> record(double seconds) async {
+      await connect();
+      await vm.startMonitoring();
+      bluetooth.emitSeconds(seconds);
+      await flush();
+      await vm.stopMonitoring();
+    }
+
+    test('sent to the server whether or not the phone indicates MI', () async {
+      for (final output in [0.1, 0.9]) {
+        inference.output = output;
+        backend.submissions.clear();
+        if (!vm.isConnected) await connect();
+        await vm.startMonitoring();
+        bluetooth.emitSeconds(3.2);
+        await flush();
+        await vm.stopMonitoring();
+        expect(vm.localPrediction!.indicatesMi, output > 0.5);
+        expect(backend.submissions, hasLength(1));
+        backend.emit(const BackendStillPending());
+        await flush();
+      }
+    });
+
+    test('nothing is sent without consent; it can be sent afterwards',
+        () async {
+      backend.consent = false;
+      await record(3.2);
+      expect(backend.submissions, isEmpty);
+      expect(vm.backendStatus, BackendAnalysisStatus.skipped);
+      expect(vm.localStatus, LocalAnalysisStatus.completed);
+      expect(vm.canRetryUpload, isTrue);
+
+      await vm.giveUploadConsent(name: 'Test');
+      await vm.retryUpload();
+      expect(backend.consentNames, ['Test']);
+      expect(backend.submissions, hasLength(1));
+      expect(vm.canRetryUpload, isFalse);
+    });
+
+    test('under 3 s is not sent, and not retryable', () async {
+      await record(2.9);
+      expect(backend.submissions, isEmpty);
+      expect(vm.backendError?.kind, AppErrorKind.recordingTooShort);
+      expect(vm.canRetryUpload, isFalse);
+    });
+
+    test('over 2 minutes is not sent', () async {
+      await record(120.1);
+      expect(backend.submissions, isEmpty);
+      expect(vm.backendError?.kind, AppErrorKind.recordingTooLong);
+    });
+
+    test('a failed upload can be retried', () async {
+      backend.submitError = const BackendException(
+          BackendErrorKind.networkUnavailable, 'offline');
+      await record(3.2);
+      expect(vm.backendError?.kind, AppErrorKind.networkUnavailable);
+      backend.submitError = null;
+      await vm.retryUpload();
+      expect(vm.backendError, isNull);
+      expect(vm.backendStatus, BackendAnalysisStatus.processing);
+      expect(backend.submissions, hasLength(2));
     });
 
     test('late backend events after a new session are ignored', () async {

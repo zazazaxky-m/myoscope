@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/config/app_config.dart';
 import '../../models/analysis_result.dart';
 import '../../models/app_error.dart';
 import '../../models/bluetooth_connection_state.dart';
@@ -100,6 +101,7 @@ class HomeViewModel extends ChangeNotifier {
   BackendAnalysisStatus _backendStatus = BackendAnalysisStatus.idle;
   AnalysisResult? _backendResult;
   AppError? _backendError;
+  bool _uploadConsent = false;
 
   BluetoothConnectionState get connectionState => _connectionState;
   BluetoothDeviceModel? get device => _device;
@@ -123,6 +125,19 @@ class HomeViewModel extends ChangeNotifier {
   BackendAnalysisStatus get backendStatus => _backendStatus;
   AnalysisResult? get backendResult => _backendResult;
   AppError? get backendError => _backendError;
+
+  /// The recording exists but was not (completely) analysed by the server.
+  bool get canRetryUpload =>
+      _recording != null &&
+      !isMonitoring &&
+      !_analysisBusy &&
+      switch (_backendStatus) {
+        BackendAnalysisStatus.skipped => true,
+        BackendAnalysisStatus.failed =>
+          _backendError?.kind != AppErrorKind.recordingTooShort &&
+              _backendError?.kind != AppErrorKind.recordingTooLong,
+        _ => false,
+      };
 
   bool get isConnected =>
       _connectionState == BluetoothConnectionState.connected;
@@ -182,6 +197,27 @@ class HomeViewModel extends ChangeNotifier {
       _localError = AppError(AppErrorKind.modelUnavailable, detail: e.message);
     }
     _notify();
+  }
+
+  // ---------------------------------------------------------- consent
+
+  /// Whether the user agreed to recordings being sent to the server.
+  Future<bool> checkUploadConsent() async {
+    try {
+      _uploadConsent = await _backend.hasConsent();
+    } on Object {
+      _uploadConsent = false; // unreadable storage: ask again
+    }
+    return _uploadConsent;
+  }
+
+  Future<void> giveUploadConsent({String name = ''}) async {
+    try {
+      await _backend.giveConsent(name: name);
+    } on Object {
+      // Stays without consent, so nothing is sent.
+    }
+    await checkUploadConsent();
   }
 
   // ----------------------------------------------------------- device
@@ -486,9 +522,35 @@ class HomeViewModel extends ChangeNotifier {
     }
     if (_disposed) return;
 
-    // The upload goes ahead whether or not the local prediction worked.
+    // The upload goes ahead whether or not the local prediction worked, and
+    // whatever it said: the server and a doctor check every recording.
+    await _upload(info, prediction);
+  }
+
+  /// Sends the last recording again, e.g. after a lost connection.
+  Future<void> retryUpload() async {
+    if (!canRetryUpload) return;
+    await _upload(_recording!, _localPrediction);
+  }
+
+  Future<void> _upload(RecordingInfo info, LocalPrediction? prediction) async {
+    _backendError = null;
+    if (info.duration < AppConfig.minUploadDuration ||
+        info.duration > AppConfig.maxUploadDuration) {
+      _backendStatus = BackendAnalysisStatus.failed;
+      _backendError = AppError(info.duration < AppConfig.minUploadDuration
+          ? AppErrorKind.recordingTooShort
+          : AppErrorKind.recordingTooLong);
+      _notify();
+      return;
+    }
     _backendStatus = BackendAnalysisStatus.uploading;
     _notify();
+    if (!await checkUploadConsent()) {
+      _backendStatus = BackendAnalysisStatus.skipped;
+      _notify();
+      return;
+    }
     try {
       await _backend.submitRecording(RecordingSubmission(
         recording: info,
@@ -506,7 +568,9 @@ class HomeViewModel extends ChangeNotifier {
             AppErrorKind.networkUnavailable,
           BackendErrorKind.invalidResponse =>
             AppErrorKind.invalidBackendResponse,
+          BackendErrorKind.serverUnavailable => AppErrorKind.serverUnavailable,
           BackendErrorKind.rejected ||
+          BackendErrorKind.consentRequired ||
           BackendErrorKind.timeout =>
             AppErrorKind.uploadFailed,
         },
@@ -535,6 +599,9 @@ class HomeViewModel extends ChangeNotifier {
         _backendStatus = BackendAnalysisStatus.failed;
         _backendError =
             AppError(AppErrorKind.backendAnalysisFailed, detail: message);
+      case BackendStillPending():
+        _backendStatus = BackendAnalysisStatus.failed;
+        _backendError = const AppError(AppErrorKind.analysisDelayed);
     }
     _notify();
   }

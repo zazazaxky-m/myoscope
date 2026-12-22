@@ -10,8 +10,9 @@ import '../../widgets/stat_row.dart';
 import '../../widgets/status_pill.dart';
 import '../status_presentation.dart';
 
-/// On-device model result. The model's output meaning and threshold are not
-/// confirmed, so no label (e.g. "MI" / "Normal") is ever derived here.
+/// On-device model result: a quick first indication of MI, using the legacy
+/// app's threshold. Always shown as unverified, never as "normal", because
+/// the model only looks for MI.
 class LocalPredictionCard extends StatelessWidget {
   const LocalPredictionCard({
     super.key,
@@ -55,21 +56,19 @@ class LocalPredictionCard extends StatelessWidget {
                     label: 'Simulated. No model was run',
                     tone: StatusTone.pending),
               )
-            else if (showRawOutput && p.rawOutput != null) ...[
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: StatusPill(
-                    label: 'Debug only. Not a diagnosis',
-                    tone: StatusTone.pending),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              StatRow('Raw model output', p.rawOutput!.toStringAsFixed(4)),
-            ] else
+            else if (p.indicatesMi case final mi?) ...[
               Text(
-                'The on-device model ran on this recording. Its result is '
-                'not shown until its meaning is confirmed by the model team.',
-                style: text.bodyMedium,
+                mi ? 'Terindikasi MI' : 'Tidak terindikasi MI',
+                style: text.titleLarge?.copyWith(
+                    color:
+                        (mi ? StatusTone.error : StatusTone.info).foreground),
               ),
+              if (showRawOutput) ...[
+                const SizedBox(height: AppSpacing.sm),
+                StatRow('Raw model output (debug)',
+                    p.rawOutput!.toStringAsFixed(4)),
+              ],
+            ],
             const SizedBox(height: AppSpacing.sm),
             Text('Computed ${formatClock(p.computedAt)}',
                 style: text.bodySmall),
@@ -77,7 +76,8 @@ class LocalPredictionCard extends StatelessWidget {
             Text(_hint(status), style: text.bodySmall),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Unconfirmed model. Not a medical diagnosis.',
+            'Hasil awal AI di HP, bukan diagnosis medis. Perlu verifikasi '
+            'dokter.',
             style: text.bodySmall,
           ),
           if (error case final e?) ...[

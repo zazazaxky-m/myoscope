@@ -4,8 +4,8 @@ import '../../models/analysis_result.dart';
 import '../../models/recording_info.dart';
 import '../inference/local_inference_service.dart';
 
-/// What the app hands to the backend after a session. Which of these
-/// fields are sent, and under which names, is up to the backend contract.
+/// What the app hands to the backend after a session. The server currently
+/// accepts only the WAV; it has no field for [localPrediction].
 @immutable
 class RecordingSubmission {
   const RecordingSubmission({
@@ -44,7 +44,19 @@ final class BackendAnalysisError extends BackendEvent {
   final String message;
 }
 
-enum BackendErrorKind { networkUnavailable, rejected, timeout, invalidResponse }
+/// The recording is stored, but the server's analysis is taking very long.
+final class BackendStillPending extends BackendEvent {
+  const BackendStillPending();
+}
+
+enum BackendErrorKind {
+  networkUnavailable,
+  serverUnavailable,
+  rejected,
+  timeout,
+  invalidResponse,
+  consentRequired,
+}
 
 class BackendException implements Exception {
   const BackendException(this.kind, this.message);
@@ -58,16 +70,20 @@ class BackendException implements Exception {
 
 /// Client for the server-side AI analysis.
 ///
-/// The endpoint, authentication, upload fields, response format and
-/// whether results are synchronous, polled or pushed are owned by the
-/// backend team and NOT specified yet (docs/INTEGRATION_SPECS.md). Only a
-/// mock exists. Implementations upload and map responses; they never
-/// analyse audio.
+/// Implementations upload and map responses; they never analyse audio.
 abstract interface class BackendApiService {
   Stream<BackendEvent> get events;
 
+  /// Whether the user agreed to health data being processed by the server.
+  /// Nothing may be sent before that.
+  Future<bool> hasConsent();
+
+  /// Records the user's agreement. [name] is what doctors see; optional.
+  Future<void> giveConsent({String name = ''});
+
   /// Uploads the recording. Completes when the upload is accepted; the
-  /// analysis then arrives on [events]. Throws [BackendException].
+  /// analysis then arrives on [events]. Calling it again with the same
+  /// recording retries without storing it twice. Throws [BackendException].
   Future<void> submitRecording(RecordingSubmission submission);
 
   /// Stops waiting for the current submission. Must not throw.

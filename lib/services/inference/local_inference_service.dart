@@ -2,9 +2,7 @@ import 'package:flutter/foundation.dart';
 
 /// Output of the on-device model for one recording.
 ///
-/// The meaning of [rawOutput] (which class it is the probability of, and the
-/// threshold) is NOT confirmed by the model team. It must not be shown as a
-/// diagnosis.
+/// A first indication only, never a diagnosis: a doctor has to verify it.
 @immutable
 class LocalPrediction {
   const LocalPrediction({
@@ -13,8 +11,19 @@ class LocalPrediction {
     required this.isMock,
   });
 
-  /// Model output, a sigmoid value in [0, 1].
+  /// As in the legacy app: above 0.5 is "MI". Not calibrated on patient data
+  /// as far as we know.
+  static const double miThreshold = 0.5;
+
+  /// Model output, a sigmoid value in [0, 1]. Null when no model was run.
   final double? rawOutput;
+
+  /// Whether the model indicates myocardial infarction (MI).
+  bool? get indicatesMi {
+    final p = rawOutput;
+    return p == null ? null : p > miThreshold;
+  }
+
   final DateTime computedAt;
 
   /// True when produced by the mock service (no model was run).

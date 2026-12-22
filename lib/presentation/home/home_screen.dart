@@ -8,6 +8,7 @@ import '../widgets/notice_banner.dart';
 import 'home_view_model.dart';
 import 'status_presentation.dart';
 import 'widgets/backend_analysis_card.dart';
+import 'widgets/consent_sheet.dart';
 import 'widgets/device_connection_card.dart';
 import 'widgets/device_picker_sheet.dart';
 import 'widgets/live_monitoring_card.dart';
@@ -15,7 +16,7 @@ import 'widgets/local_prediction_card.dart';
 import 'widgets/primary_action_bar.dart';
 import 'widgets/recording_card.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.viewModel,
@@ -24,6 +25,38 @@ class HomeScreen extends StatelessWidget {
 
   final HomeViewModel viewModel;
   final bool showRawModelOutput;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  HomeViewModel get viewModel => widget.viewModel;
+
+  /// Asked once per app start before monitoring; the backend card offers it
+  /// again.
+  bool _consentAsked = false;
+
+  Future<void> _askConsent() async {
+    if (await viewModel.checkUploadConsent() || !mounted) return;
+    _consentAsked = true;
+    final name = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const ConsentSheet(),
+    );
+    if (name != null) await viewModel.giveUploadConsent(name: name);
+  }
+
+  Future<void> _start() async {
+    if (!_consentAsked) await _askConsent();
+    await viewModel.startMonitoring();
+  }
+
+  Future<void> _sendRecording() async {
+    await _askConsent();
+    if (await viewModel.checkUploadConsent()) await viewModel.retryUpload();
+  }
 
   Future<void> _connect(BuildContext context) async {
     final showPicker = await viewModel.connectDevice();
@@ -116,7 +149,7 @@ class HomeScreen extends StatelessWidget {
                 modelStatus: vm.modelStatus,
                 status: vm.localStatus,
                 prediction: vm.localPrediction,
-                showRawOutput: showRawModelOutput,
+                showRawOutput: widget.showRawModelOutput,
                 error: vm.localError,
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -125,13 +158,14 @@ class HomeScreen extends StatelessWidget {
                 result: vm.backendResult,
                 isMock: vm.backendIsMock,
                 error: vm.backendError,
+                onRetry: vm.canRetryUpload ? _sendRecording : null,
               ),
             ],
           ),
           bottomNavigationBar: PrimaryActionBar(
             action: vm.primaryAction,
             onConnect: () => _connect(context),
-            onStart: vm.startMonitoring,
+            onStart: _start,
             onStop: vm.stopMonitoring,
           ),
         );

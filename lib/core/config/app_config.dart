@@ -33,5 +33,17 @@ abstract final class AppConfig {
   static const bool playbackFilter =
       bool.fromEnvironment('MYOSCOPE_PLAYBACK_FILTER', defaultValue: true);
 
+  /// Analysis server. Override for a local or staging server.
+  static const String apiBaseUrl = String.fromEnvironment('MYOSCOPE_API_URL',
+      defaultValue: 'https://myoscope.zacky.cloud');
+
+  /// Keeps the server simulated while the rest is real, so that Bluetooth
+  /// tests don't send recordings.
+  static const bool mockBackend = bool.fromEnvironment('MYOSCOPE_MOCK_BACKEND');
+
+  /// Limits of the server (detection-service).
+  static const Duration minUploadDuration = Duration(seconds: 3);
+  static const Duration maxUploadDuration = Duration(seconds: 120);
+
   static const String modelAsset = 'assets/models/model.tflite';
 }

@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../services/audio/monitoring_session.dart';
+import '../services/backend/account_store.dart';
 import '../services/backend/backend_api_service.dart';
+import '../services/backend/http_backend_api_service.dart';
 import '../services/backend/mock_backend_api_service.dart';
 import '../services/bluetooth/bluetooth_audio_service.dart';
 import '../services/bluetooth/mock_bluetooth_audio_service.dart';
@@ -31,9 +33,6 @@ class AppServices {
   });
 
   factory AppServices.create({required bool useMocks}) {
-    // No production backend exists yet: the API contract is missing.
-    final BackendApiService backend = MockBackendApiService();
-
     if (useMocks) {
       final bluetooth = MockBluetoothAudioService();
       final recorder = InMemoryWavRecorder();
@@ -45,7 +44,7 @@ class AppServices {
           stdMode: AppConfig.featureStdMode,
           readWavBytes: (_) async => recorder.lastWav!,
         ),
-        backend: backend,
+        backend: MockBackendApiService(),
         player: SimulatedRecordingPlayer(),
         audioIsMock: true,
         inferenceIsMock: true,
@@ -69,7 +68,12 @@ class AppServices {
         ),
         stdMode: AppConfig.featureStdMode,
       ),
-      backend: backend,
+      backend: AppConfig.mockBackend
+          ? MockBackendApiService()
+          : HttpBackendApiService(
+              baseUrl: AppConfig.apiBaseUrl,
+              accounts: const SecureAccountStore(),
+            ),
       // Android: native player that targets the phone speaker, because
       // media would otherwise follow the Bluetooth earbuds.
       player: Platform.isAndroid
@@ -77,7 +81,7 @@ class AppServices {
           : JustAudioRecordingPlayer(),
       audioIsMock: false,
       inferenceIsMock: false,
-      backendIsMock: true,
+      backendIsMock: AppConfig.mockBackend,
     );
   }
 

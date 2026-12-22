@@ -6,12 +6,13 @@ version: 0.1.0+1
 environment:
   sdk: ">=3.4.0 <4.0.0"
 
-# No third-party packages yet: the Bluetooth transport (BLE or Classic) and
-# the backend transport are not specified. See docs/INTEGRATION_SPECS.md.
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
   flutter_litert: ^4.5.0
+  flutter_secure_storage: ^11.2.0
+  http: ^1.7.0
   just_audio: ^0.10.6
   material_ui: ^1.14.0
   path_provider: ^2.1.7
